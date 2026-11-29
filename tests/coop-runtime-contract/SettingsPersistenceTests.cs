@@ -91,7 +91,7 @@ public static partial class ContractRunner
     // The fixtures were written by the v1.1.7 build itself (BuildSettingsText and PartyManifestCodec.Serialize).
     private static void TestV117FilesLoadUnchanged(Type store, MethodInfo apply)
     {
-        string fixtures = Path.GetFullPath(Path.Combine("tests", "coop-runtime-contract", "fixtures"));
+        string fixtures = RepositoryPath("tests", "coop-runtime-contract", "fixtures");
         string settingsText = File.ReadAllText(Path.Combine(fixtures, "v1.1.7-settlement-settings.txt"));
         string manifestText = File.ReadAllText(Path.Combine(fixtures, "v1.1.7-party-manifest.txt"));
         Dictionary<string, GarrisonSettings> before = new(Main.GarrisonBehavior.SettlementSettingsData);

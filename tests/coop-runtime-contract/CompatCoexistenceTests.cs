@@ -22,7 +22,7 @@ public static partial class ContractRunner
     private static void RunCompatCoexistenceTests()
     {
         string compatPath = Environment.GetEnvironmentVariable(CompatAssemblyEnvironment)
-            ?? Path.GetFullPath(Path.Combine("VanillaModuleFiles", "DedicatedServer.IGCoopCompat", "bin", "Win64_Shipping_Server", "DedicatedServer.IGCoopCompat.dll"));
+            ?? RepositoryPath("VanillaModuleFiles", "DedicatedServer.IGCoopCompat", "bin", "Win64_Shipping_Server", "DedicatedServer.IGCoopCompat.dll");
         if (!File.Exists(compatPath))
         {
             Console.WriteLine("SKIP CompatCoexistence: compat module not found at " + compatPath + " (set " + CompatAssemblyEnvironment + ")");
@@ -121,6 +121,20 @@ public static partial class ContractRunner
         bool crossClanDefaults = Main.GarrisonBehavior.SettlementSettingsData.TryGetValue(key, out GarrisonSettings? afterTransfer)
             && afterTransfer != null && !ReferenceEquals(afterTransfer, saved) && afterTransfer is not NPCGarrisonSettings;
         return new OwnershipOutcome(loadKept, sameClanKept, crossClanDefaults, (bool)dirty.GetValue(null)!);
+    }
+
+    // The worker runs from tests/coop-runtime-contract/bin/<config>/<tfm>/ whatever the caller's working directory.
+    private static string RepositoryPath(params string[] parts)
+    {
+        for (DirectoryInfo? directory = new(AppContext.BaseDirectory); directory != null; directory = directory.Parent)
+        {
+            if (File.Exists(Path.Combine(directory.FullName, "build", "ImprovedGarrisons.sln")))
+            {
+                return Path.Combine(new[] { directory.FullName }.Concat(parts).ToArray());
+            }
+        }
+
+        throw new DirectoryNotFoundException("The repository root was not found above " + AppContext.BaseDirectory);
     }
 
     private static string CaptureConsole(Action action)
