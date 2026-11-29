@@ -14,32 +14,32 @@ if [[ ! -f "$integration_dll" ]]; then
 	exit 2
 fi
 
-decompile_dir="$(rtk mktemp -d)"
-trap 'rtk rm -rf "$decompile_dir"' EXIT
+decompile_dir="$(mktemp -d)"
+trap 'rm -rf "$decompile_dir"' EXIT
 export DOTNET_ROOT=/home/vscode/.dotnet
 export PATH=/home/vscode/.dotnet:/home/vscode/.dotnet/tools:$PATH
 
-rtk ilspycmd -p -lv CSharp7_3 --disable-updatecheck -o "$decompile_dir/main" "$subject_dll"
-rtk ilspycmd -p -lv CSharp7_3 --disable-updatecheck -o "$decompile_dir/integration" "$integration_dll"
+ilspycmd -p -lv CSharp7_3 --disable-updatecheck -o "$decompile_dir/main" "$subject_dll"
+ilspycmd -p -lv CSharp7_3 --disable-updatecheck -o "$decompile_dir/integration" "$integration_dll"
 
 overview_vm="$decompile_dir/main/ImprovedGarrisons.ImprovedGarrisonsUI.SubMenus/OverviewUIVM.cs"
 settlement_vm="$decompile_dir/main/ImprovedGarrisons.ImprovedGarrisonsUI.SubMenus.OverviewUtils/SettlementItemWidgetVM.cs"
 
-overview_refresh="$(rtk sed -n '/private void RefreshSettlements()/,/public void OnCompactModePress()/p' "$overview_vm")"
-settlement_refresh="$(rtk sed -n '/public override void RefreshValues()/,/^\s*}\s*$/p' "$settlement_vm")"
-stable_refresh="$(print -r -- "$overview_refresh" | rtk sed -n '/Count == .*Count.*All/,/MBBindingList<SettlementItemWidgetVM>/p')"
+overview_refresh="$(sed -n '/private void RefreshSettlements()/,/public void OnCompactModePress()/p' "$overview_vm")"
+settlement_refresh="$(sed -n '/public override void RefreshValues()/,/^\s*}\s*$/p' "$settlement_vm")"
+stable_refresh="$(print -r -- "$overview_refresh" | sed -n '/Count == .*Count.*All/,/MBBindingList<SettlementItemWidgetVM>/p')"
 
-if ! print -r -- "$stable_refresh" | rtk rg -U -q 'foreach .*SettlementItemWidgetVM.*Settlements[[:space:][:print:]]*RefreshValues[[:space:][:print:]]*return;'; then
+if ! print -r -- "$stable_refresh" | rg -U -q 'foreach .*SettlementItemWidgetVM.*Settlements[[:space:][:print:]]*RefreshValues[[:space:][:print:]]*return;'; then
 	print -u2 "Overview refresh recreates settlement rows instead of refreshing their existing value bindings."
 	exit 1
 fi
 
-if print -r -- "$stable_refresh" | rtk rg -q 'Settlements ='; then
+if print -r -- "$stable_refresh" | rg -q 'Settlements ='; then
 	print -u2 "Overview refresh replaces the bound settlement collection on its stable-fief path."
 	exit 1
 fi
 
-if ! print -r -- "$settlement_refresh" | rtk rg -U -q 'SettlementInformation[[:space:][:print:]]*RefreshValues'; then
+if ! print -r -- "$settlement_refresh" | rg -U -q 'SettlementInformation[[:space:][:print:]]*RefreshValues'; then
 	print -u2 "Settlement row refresh does not update its existing money, food, garrison, and guard-party values."
 	exit 1
 fi
@@ -62,72 +62,72 @@ record_failure() {
 	(( failures += 1 ))
 }
 
-apply_state="$(rtk sed -n '/public static void ApplyState(/,/public static void MarkDirty()/p' "$state_store")"
-if ! print -r -- "$apply_state" | rtk rg -q 'ForceFullRefresh|RefreshCurrentUiTab'; then
+apply_state="$(sed -n '/public static void ApplyState(/,/public static void MarkDirty()/p' "$state_store")"
+if ! print -r -- "$apply_state" | rg -q 'ForceFullRefresh|RefreshCurrentUiTab'; then
 	record_failure "H1: authoritative settings sync does not request an active-view value refresh."
 fi
 
-option_refresh="$(rtk sed -n '/public override void RefreshValues()/,/public void OnPress()/p' "$option_vm")"
-if ! rtk rg -q '_refreshBooleanValue' "$option_vm" ||
-   ! rtk rg -q '_refreshFloatValue' "$option_vm" ||
-   ! print -r -- "$option_refresh" | rtk rg -q '_optionBooleanValue =' ||
-   ! print -r -- "$option_refresh" | rtk rg -q '_optionFloatValue ='; then
+option_refresh="$(sed -n '/public override void RefreshValues()/,/public void OnPress()/p' "$option_vm")"
+if ! rg -q '_refreshBooleanValue' "$option_vm" ||
+   ! rg -q '_refreshFloatValue' "$option_vm" ||
+   ! print -r -- "$option_refresh" | rg -q '_optionBooleanValue =' ||
+   ! print -r -- "$option_refresh" | rg -q '_optionFloatValue ='; then
 	record_failure "H5: option rows do not read current boolean and slider values from the model."
 fi
-if print -r -- "$option_refresh" | rtk rg -q '_on(Boolean|Float)ChangeAction'; then
+if print -r -- "$option_refresh" | rg -q '_on(Boolean|Float)ChangeAction'; then
 	record_failure "H5: model-to-view option refresh invokes a user change callback."
 fi
 
-training_refresh="$(rtk sed -n '/public override void RefreshValues()/,$p' "$training_vm")"
-recruitment_refresh="$(rtk sed -n '/public override void RefreshValues()/,$p' "$recruitment_vm")"
-guards_refresh="$(rtk sed -n '/public override void RefreshValues()/,$p' "$guards_vm")"
-if ! print -r -- "$training_refresh" | rtk rg -U -q 'TrainingSettingsVM[[:space:][:print:]]*RefreshValues'; then
+training_refresh="$(sed -n '/public override void RefreshValues()/,$p' "$training_vm")"
+recruitment_refresh="$(sed -n '/public override void RefreshValues()/,$p' "$recruitment_vm")"
+guards_refresh="$(sed -n '/public override void RefreshValues()/,$p' "$guards_vm")"
+if ! print -r -- "$training_refresh" | rg -U -q 'TrainingSettingsVM[[:space:][:print:]]*RefreshValues'; then
 	record_failure "H5: Training does not refresh its visible option rows."
 fi
-if ! print -r -- "$recruitment_refresh" | rtk rg -U -q 'RecruitmentSettings[[:space:][:print:]]*RefreshValues' ||
-   ! print -r -- "$recruitment_refresh" | rtk rg -q 'ToggleRegionRecruitment[^\n]*RefreshValues'; then
+if ! print -r -- "$recruitment_refresh" | rg -U -q 'RecruitmentSettings[[:space:][:print:]]*RefreshValues' ||
+   ! print -r -- "$recruitment_refresh" | rg -q 'ToggleRegionRecruitment[^\n]*RefreshValues'; then
 	record_failure "H5: Recruitment does not refresh its visible and standalone option rows."
 fi
-if ! print -r -- "$guards_refresh" | rtk rg -U -q 'GuardSettings[[:space:][:print:]]*RefreshValues' ||
-   ! print -r -- "$guards_refresh" | rtk rg -q 'ToggleAutoGuardCreation[^\n]*RefreshValues'; then
+if ! print -r -- "$guards_refresh" | rg -U -q 'GuardSettings[[:space:][:print:]]*RefreshValues' ||
+   ! print -r -- "$guards_refresh" | rg -q 'ToggleAutoGuardCreation[^\n]*RefreshValues'; then
 	record_failure "H5: Guards does not refresh its visible and standalone option rows."
 fi
 
-compact_close="$(rtk sed -n '/public void CloseCompactUI()/,/public void CloseUi()/p' "$gauntlet")"
-normal_close="$(rtk sed -n '/public void CloseUi()/,/public void UpdateUiContents()/p' "$gauntlet")"
-current_tab_refresh="$(rtk sed -n '/public void UpdateCurrentUiTab()/,/public void UpdateSettlementSelector()/p' "$gauntlet")"
-if ! print -r -- "$current_tab_refresh" | rtk rg -U -q '_compactDatsource[[:space:][:print:]]*RefreshValues' ||
-   ! print -r -- "$current_tab_refresh" | rtk rg -U -q '_datasource[[:space:][:print:]]*RefreshValues'; then
+compact_close="$(sed -n '/public void CloseCompactUI()/,/public void CloseUi()/p' "$gauntlet")"
+normal_close="$(sed -n '/public void CloseUi()/,/public void UpdateUiContents()/p' "$gauntlet")"
+current_tab_refresh="$(sed -n '/public void UpdateCurrentUiTab()/,/public void UpdateSettlementSelector()/p' "$gauntlet")"
+if ! print -r -- "$current_tab_refresh" | rg -U -q '_compactDatsource[[:space:][:print:]]*RefreshValues' ||
+   ! print -r -- "$current_tab_refresh" | rg -U -q '_datasource[[:space:][:print:]]*RefreshValues'; then
 	record_failure "H6: the refresh pump does not target whichever normal or compact datasource is live."
 fi
-if ! print -r -- "$compact_close" | rtk rg -q '_compactLayer = null' ||
-   ! print -r -- "$compact_close" | rtk rg -q '_compactDatsource = null' ||
-   ! print -r -- "$normal_close" | rtk rg -q 'CloseCompactUI'; then
+if ! print -r -- "$compact_close" | rg -q '_compactLayer = null' ||
+   ! print -r -- "$compact_close" | rg -q '_compactDatsource = null' ||
+   ! print -r -- "$normal_close" | rg -q 'CloseCompactUI'; then
 	record_failure "H6: compact UI teardown can leave its layer or datasource attached."
 fi
 
-if ! rtk rg -q '"ExecuteAdd"[^\n]*ExecuteAddPrefix' "$patches" ||
-   ! rtk rg -q '"ExecuteRemove"[^\n]*ExecuteRemovePrefix' "$patches"; then
+if ! rg -q '"ExecuteAdd"[^\n]*ExecuteAddPrefix' "$patches" ||
+   ! rg -q '"ExecuteRemove"[^\n]*ExecuteRemovePrefix' "$patches"; then
 	record_failure "H7: template +/- methods are not patched on connected Coop clients."
 fi
-template_delta="$(rtk sed -n '/public static bool ExecuteAddPrefix/,/public static bool SetTemplatePrefix/p' "$patches")"
+template_delta="$(sed -n '/public static bool ExecuteAddPrefix/,/public static bool SetTemplatePrefix/p' "$patches")"
 h7_forwarding_ok=true
 for required_pattern in 'Hero\.MainHero\.Clan' 'Show\(' 'SettingsIntentKind\.AdjustTemplateCount' 'IntegrationTransport\.SendIntent'; do
-	if ! print -r -- "$template_delta" | rtk rg -q "$required_pattern"; then
+	if ! print -r -- "$template_delta" | rg -q "$required_pattern"; then
 		h7_forwarding_ok=false
 	fi
 done
-if print -r -- "$template_delta" | rtk rg -q 'AddOrUpdateCharacter'; then
+if print -r -- "$template_delta" | rg -q 'AddOrUpdateCharacter'; then
 	h7_forwarding_ok=false
 fi
 if [[ "$h7_forwarding_ok" != true ]]; then
 	record_failure "H7: template +/- is not forwarded without local mutation and blocked for non-owned settlements."
 fi
 
-root_refresh="$(rtk sed -n '/public override void RefreshValues()/,$p' "$root_vm")"
-overview_case="$(print -r -- "$root_refresh" | rtk sed -n '/case "OverviewTab":/,/case "TrainingTab":/p')"
-if ! print -r -- "$overview_case" | rtk rg -q 'OverviewDatasource[^\n]*RefreshValues' ||
-   rtk rg -q 'Campaign\.Current\.TimeControlMode' "$root_vm"; then
+root_refresh="$(sed -n '/public override void RefreshValues()/,$p' "$root_vm")"
+overview_case="$(print -r -- "$root_refresh" | sed -n '/case "OverviewTab":/,/case "TrainingTab":/p')"
+if ! print -r -- "$overview_case" | rg -q 'OverviewDatasource[^\n]*RefreshValues' ||
+   rg -q 'Campaign\.Current\.TimeControlMode' "$root_vm"; then
 	record_failure "H8: active Overview refresh is still suppressed while campaign time is stopped."
 fi
 
@@ -171,10 +171,10 @@ for slider_prefab in "${slider_defer_prefabs[@]}"; do
 		continue
 	fi
 
-	slider_tags="$(rtk rg '<SliderWidget ' "$slider_prefab")"
+	slider_tags="$(rg '<SliderWidget ' "$slider_prefab")"
 	if [[ -z "$slider_tags" ]]; then
 		record_slider_failure "slider prefab contains no SliderWidget: $slider_prefab"
-	elif print -r -- "$slider_tags" | rtk rg -v -q 'UpdateValueOnRelease="true"'; then
+	elif print -r -- "$slider_tags" | rg -v -q 'UpdateValueOnRelease="true"'; then
 		record_slider_failure "local (non-Coop) slider commits while pressed instead of deferring writeback until release: $slider_prefab"
 	fi
 done
@@ -185,24 +185,24 @@ for slider_prefab in "${slider_continuous_prefabs[@]}"; do
 		continue
 	fi
 
-	slider_tags="$(rtk rg '<SliderWidget ' "$slider_prefab")"
+	slider_tags="$(rg '<SliderWidget ' "$slider_prefab")"
 	if [[ -z "$slider_tags" ]]; then
 		record_slider_failure "slider prefab contains no SliderWidget: $slider_prefab"
-	elif print -r -- "$slider_tags" | rtk rg -q 'UpdateValueOnRelease="true"'; then
+	elif print -r -- "$slider_tags" | rg -q 'UpdateValueOnRelease="true"'; then
 		record_slider_failure "Coop-forwarded slider defers its writeback, which freezes its bound label for the whole drag: $slider_prefab"
 	fi
 done
 
-if ! print -r -- "$apply_state" | rtk rg -q 'RefreshCurrentUiTab'; then
+if ! print -r -- "$apply_state" | rg -q 'RefreshCurrentUiTab'; then
 	record_slider_failure "authoritative state sync does not request a non-destructive current-tab refresh."
 fi
-if print -r -- "$apply_state" | rtk rg -q 'ForceFullRefresh'; then
+if print -r -- "$apply_state" | rg -q 'ForceFullRefresh'; then
 	record_slider_failure "authoritative state sync can replace the active slider widget during a drag."
 fi
 
-current_tab_refresh_api="$(rtk sed -n '/public void RefreshCurrentUiTab()/,/public void ForceFullRefresh()/p' "$ui_manager")"
-if ! print -r -- "$current_tab_refresh_api" | rtk rg -q 'UpdateCurrentUiTab' ||
-   print -r -- "$current_tab_refresh_api" | rtk rg -q 'ForceFullRefresh\(\);'; then
+current_tab_refresh_api="$(sed -n '/public void RefreshCurrentUiTab()/,/public void ForceFullRefresh()/p' "$ui_manager")"
+if ! print -r -- "$current_tab_refresh_api" | rg -q 'UpdateCurrentUiTab' ||
+   print -r -- "$current_tab_refresh_api" | rg -q 'ForceFullRefresh\(\);'; then
 	record_slider_failure "the Coop-safe refresh API does not preserve the existing active datasource."
 fi
 

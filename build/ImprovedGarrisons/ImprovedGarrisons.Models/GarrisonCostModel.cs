@@ -9,24 +9,71 @@ using ImprovedGarrisons.SaveSystem.Configuration;
 using ImprovedGarrisons.Utils;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.CampaignSystem.ComponentInterfaces;
 using TaleWorlds.CampaignSystem.GameComponents;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Settlements;
+using TaleWorlds.CampaignSystem.Settlements.Workshops;
 using TaleWorlds.Localization;
 
 namespace ImprovedGarrisons.Models
 {
-	public class GarrisonCostModel : DefaultClanFinanceModel
+	public class GarrisonCostModel : ClanFinanceModel
 	{
+		private ClanFinanceModel _fallback;
+
+		private ClanFinanceModel Inner => BaseModel ?? _fallback ?? (_fallback = new DefaultClanFinanceModel());
+
+		public override int PartyGoldLowerThreshold => Inner.PartyGoldLowerThreshold;
+
+		public override ExplainedNumber CalculateClanIncome(Clan clan, bool includeDescriptions = false, bool applyWithdrawals = false, bool includeDetails = false)
+		{
+			return Inner.CalculateClanIncome(clan, includeDescriptions, applyWithdrawals, includeDetails);
+		}
+
+		public override ExplainedNumber CalculateTownIncomeFromTariffs(Clan clan, Town town, bool applyWithdrawals = false)
+		{
+			return Inner.CalculateTownIncomeFromTariffs(clan, town, applyWithdrawals);
+		}
+
+		public override int CalculateTownIncomeFromProjects(Town town)
+		{
+			return Inner.CalculateTownIncomeFromProjects(town);
+		}
+
+		public override int CalculateNotableDailyGoldChange(Hero hero, bool applyWithdrawals)
+		{
+			return Inner.CalculateNotableDailyGoldChange(hero, applyWithdrawals);
+		}
+
+		public override int CalculateVillageIncome(Clan clan, Village village, bool applyWithdrawals = false)
+		{
+			return Inner.CalculateVillageIncome(clan, village, applyWithdrawals);
+		}
+
+		public override int CalculateOwnerIncomeFromCaravan(MobileParty caravan)
+		{
+			return Inner.CalculateOwnerIncomeFromCaravan(caravan);
+		}
+
+		public override int CalculateOwnerIncomeFromWorkshop(Workshop workshop)
+		{
+			return Inner.CalculateOwnerIncomeFromWorkshop(workshop);
+		}
+
+		public override float RevenueSmoothenFraction()
+		{
+			return Inner.RevenueSmoothenFraction();
+		}
+
 		public override ExplainedNumber CalculateClanExpenses(Clan clan, bool includeDescriptions = false, bool applyWithdrawals = false, bool includeDetails = false)
 		{
-			ExplainedNumber explainedNumber = base.CalculateClanExpenses(clan, includeDescriptions: true, applyWithdrawals, includeDetails: true);
-			return base.CalculateClanExpenses(clan, includeDescriptions, applyWithdrawals, includeDetails);
+			return Inner.CalculateClanExpenses(clan, includeDescriptions, applyWithdrawals, includeDetails);
 		}
 
 		public override ExplainedNumber CalculateClanGoldChange(Clan clan, bool includeDescriptions = false, bool applyWithdrawals = false, bool includeDetails = false)
 		{
-			ExplainedNumber currentValue = base.CalculateClanGoldChange(clan, includeDescriptions, applyWithdrawals, includeDetails);
+			ExplainedNumber currentValue = Inner.CalculateClanGoldChange(clan, includeDescriptions, applyWithdrawals, includeDetails);
 			return CalculateImprovedGarrisonCosts(clan, includeDescriptions, applyWithdrawals, currentValue);
 		}
 

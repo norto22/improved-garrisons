@@ -1,16 +1,29 @@
 using ImprovedGarrisons.SaveSystem.Configuration;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.ComponentInterfaces;
 using TaleWorlds.CampaignSystem.GameComponents;
 using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Localization;
 
 namespace ImprovedGarrisons.Models
 {
-	public class GarrisonFoodModel : DefaultSettlementFoodModel
+	public class GarrisonFoodModel : SettlementFoodModel
 	{
+		private SettlementFoodModel _fallback;
+
+		private SettlementFoodModel Inner => BaseModel ?? _fallback ?? (_fallback = new DefaultSettlementFoodModel());
+
+		public override int FoodStocksUpperLimit => Inner.FoodStocksUpperLimit;
+
+		public override int NumberOfProsperityToEatOneFood => Inner.NumberOfProsperityToEatOneFood;
+
+		public override int NumberOfMenOnGarrisonToEatOneFood => Inner.NumberOfMenOnGarrisonToEatOneFood;
+
+		public override int CastleFoodStockUpperLimitBonus => Inner.CastleFoodStockUpperLimitBonus;
+
 		public override ExplainedNumber CalculateTownFoodStocksChange(Town town, bool includeMarketStocks = true, bool includeDescriptions = false)
 		{
-			ExplainedNumber result = base.CalculateTownFoodStocksChange(town, includeMarketStocks, includeDescriptions);
+			ExplainedNumber result = Inner.CalculateTownFoodStocksChange(town, includeMarketStocks, includeDescriptions);
 			bool enablePlayerFoodBonus = ConfigManager.Instance.Config.EnablePlayerFoodBonus;
 			bool enabeNPCFoodbonus = ConfigManager.Instance.Config.EnabeNPCFoodbonus;
 			bool loadFoodGatheringModule = ConfigManager.Instance.Config.LoadFoodGatheringModule;

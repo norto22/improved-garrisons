@@ -186,7 +186,7 @@ public static partial class ContractRunner
 
     private sealed class TemplateEditorSizeModel : DefaultPartySizeLimitModel
     {
-        public override ExplainedNumber GetPartyMemberSizeLimit(PartyBase party, bool includeDescriptions = false) => new(20);
+        public override ExplainedNumber GetPartyMemberSizeLimit(PartyBase party, bool isCurrentlyAtSea, bool includeDescriptions = false) => new(20);
     }
 
     private static void TestSurplusReadinessStates()

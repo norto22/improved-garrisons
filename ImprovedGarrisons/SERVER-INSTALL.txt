@@ -1,4 +1,4 @@
-Improved Garrisons v1.1.7 - BannerlordCoop dedicated server
+Improved Garrisons v1.2.0 - BannerlordCoop dedicated server
 =============================================================
 
 This package is one custom Bannerlord module.
@@ -25,9 +25,10 @@ Prerequisites
 
   - A working BannerlordCoop dedicated server, already installed and able to
     boot on its own before you add this module. This release targets game
-    v1.4.8. Automated runtime contracts were checked against BannerlordCoop
-    v0.1.5 and its dedicated-server build 2026-09-06 (paired Coop commit
-    4ad976c8); an in-game smoke test is still required.
+    v1.5.7. Automated runtime contracts were checked against BannerlordCoop
+    v0.1.8 and its dedicated-server package
+    BannerlordCoop-DedicatedServer-Win64-v0.1.8; an in-game smoke test is
+    still required.
   - The complete dedicated-server package paired with that Coop build.
     The appliance verifies the SHA-256 hashes of its Coop assemblies at
     startup and before listening. Replacing only engine/Modules/Coop with a
@@ -95,6 +96,28 @@ thing instead:
   - CoopRuntime.status should progress to native-mobile-party-registry-ready
     and then transport-connected:server as a client joins.
 
+Improved Garrisons Coop Compat
+------------------------------
+
+The v0.1.8 dedicated-server package ships a separate community module,
+"Improved Garrisons Coop Compat" (engine/Modules/DedicatedServer.IGCoopCompat).
+Coop's Dedicated Server Manager turns it on automatically whenever
+Improved Garrisons is on. That is expected and needs no action: this
+release's own settings hooks run before the compat module's, and both
+together keep every clan's town settings.
+
+The server log shows a line like
+
+  [IGCoopCompat] ready (N of 4 hooks)
+
+N below 4 is normal with this release (expect 3): one compat hook targets a
+separate CoopModPatch mod that this release does not use, so it has nothing
+to attach to, and the compat module may also log that CoopModPatch's
+IGSettingsStore is not found after a load. A line starting
+"Improved Garrisons party size: off" is normal too: this release already
+builds on the party size model loaded before it (for example War Sails'), so
+the compat module's party-size hand-back is not needed.
+
 Durability -- reapply after updates
 --------------------------------------
 
@@ -110,7 +133,7 @@ after every BannerlordCoop/appliance update: replacing the appliance can
 remove the bootstrap links as well as the manifest patch. Check the
 Verification section above afterward.
 
-Coop v0.1.5 configuration and saves
+Coop v0.1.8 configuration and saves
 ----------------------------------
 
 Use the data directory printed in the appliance's boot banner. By default:

@@ -2,11 +2,11 @@
 <Module>
     <Name value="DedicatedServer.Windows"/>
     <Id value="DedicatedServer.Windows"/>
-    <Version value="v1.4.8"/>
+    <Version value="v1.5.7"/>
     <SingleplayerModule value="true"/>
     <MultiplayerModule value="false"/>
     <DependedModules>
-        <DependedModule Id="Native" DependentVersion="v1.4.8"/>
+        <DependedModule Id="Native" DependentVersion="v1.5.7"/>
     </DependedModules>
     <SubModules>
         <SubModule>

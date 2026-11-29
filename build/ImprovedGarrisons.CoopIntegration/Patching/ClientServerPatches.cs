@@ -199,6 +199,19 @@ namespace ImprovedGarrisons.CoopIntegration.Patching
             return false;
         }
 
+        public static void SettlementOwnerChangedPostfix(GarrisonBehavior __instance, Settlement settlement)
+        {
+            if (!IntegrationRuntime.IsServer || IsClient() || settlement?.Town == null
+                || !ServerClanRegistry.Contains(settlement.OwnerClan)
+                || __instance.SettlementSettingsData.ContainsKey(settlement.Town.Name.ToString()))
+            {
+                return;
+            }
+
+            __instance.GetTownSettings(settlement.Town);
+            SettingsStateStore.MarkDirty();
+        }
+
         public static bool ServerCheckIfNpcGarrisonPrefix(ImprovedSettlement __instance, ref bool __result)
         {
             if (!IntegrationRuntime.IsServer)
@@ -746,10 +759,20 @@ namespace ImprovedGarrisons.CoopIntegration.Patching
             Patch(harmony, "ImprovedGarrisons.ImprovedGarrisonsUI.UIManager", "TryInitializeImprovedGarrisonsUI", nameof(SkipOnServerFalsePrefix), null, ref applied, ref failed);
             Patch(harmony, typeof(GarrisonBehavior), "OnGameOpen", nameof(ServerOnGameOpenPrefix), null, ref applied, ref failed);
             Patch(harmony, typeof(GarrisonBehavior), "GetTownSettings", nameof(ServerTownSettingsPrefix), null, ref applied, ref failed);
-            Patch(harmony, typeof(GarrisonBehavior), "InitializeSettlements", nameof(InitializeSettlementsPrefix), null, ref applied, ref failed);
-            Patch(harmony, typeof(GarrisonBehavior), "onSettlementOwnerChanged", nameof(SettlementOwnerChangedPrefix), null, ref applied, ref failed);
+            PatchSettingsOwnership(harmony, ref applied, ref failed);
             Patch(harmony, typeof(ImprovedSettlement), "CheckIfNPCGarrison", nameof(ServerCheckIfNpcGarrisonPrefix), null, ref applied, ref failed);
             Patch(harmony, "ImprovedGarrisons.Main", "OpenConfigurationScreen", nameof(BlockConfigScreenPrefix), null, ref applied, ref failed);
+        }
+
+        // Coop's dedicated server also enables the community "Improved Garrisons Coop Compat" module, which
+        // prefixes these same two methods. Running first keeps IG's settings rules in charge whatever the
+        // load order; the last-running postfix restores a registered new owner's settings if a later
+        // prefix removed them.
+        internal static void PatchSettingsOwnership(Harmony harmony, ref int applied, ref int failed)
+        {
+            Patch(harmony, typeof(GarrisonBehavior), "InitializeSettlements", nameof(InitializeSettlementsPrefix), null, ref applied, ref failed, Priority.First);
+            Patch(harmony, typeof(GarrisonBehavior), "onSettlementOwnerChanged", nameof(SettlementOwnerChangedPrefix), null, ref applied, ref failed, Priority.First);
+            Patch(harmony, typeof(GarrisonBehavior), "onSettlementOwnerChanged", null, nameof(SettlementOwnerChangedPostfix), ref applied, ref failed, Priority.Last);
         }
 
         private static void PatchClientActions(Harmony harmony, ref int applied, ref int failed)
@@ -890,9 +913,9 @@ namespace ImprovedGarrisons.CoopIntegration.Patching
             InformationManager.DisplayMessage(new InformationMessage(text));
         }
 
-        private static void Patch(Harmony harmony, Type type, string methodName, string? prefixName, string? postfixName, ref int applied, ref int failed)
+        private static void Patch(Harmony harmony, Type type, string methodName, string? prefixName, string? postfixName, ref int applied, ref int failed, int priority = Priority.Normal)
         {
-            Patch(harmony, type.FullName ?? type.Name, methodName, prefixName, postfixName, ref applied, ref failed);
+            Patch(harmony, type.FullName ?? type.Name, methodName, prefixName, postfixName, ref applied, ref failed, priority);
         }
 
         private static void PatchAll(Harmony harmony, string typeName, string methodName, string prefixName, ref int applied, ref int failed)
@@ -932,7 +955,7 @@ namespace ImprovedGarrisons.CoopIntegration.Patching
             }
         }
 
-        private static void Patch(Harmony harmony, string typeName, string methodName, string? prefixName, string? postfixName, ref int applied, ref int failed)
+        private static void Patch(Harmony harmony, string typeName, string methodName, string? prefixName, string? postfixName, ref int applied, ref int failed, int priority = Priority.Normal)
         {
             try
             {
@@ -951,7 +974,9 @@ namespace ImprovedGarrisons.CoopIntegration.Patching
                     return;
                 }
 
-                harmony.Patch(target, prefix == null ? null : new HarmonyMethod(prefix), postfix == null ? null : new HarmonyMethod(postfix));
+                harmony.Patch(target,
+                    prefix == null ? null : new HarmonyMethod(prefix, priority),
+                    postfix == null ? null : new HarmonyMethod(postfix, priority));
                 applied++;
             }
             catch (Exception exception)

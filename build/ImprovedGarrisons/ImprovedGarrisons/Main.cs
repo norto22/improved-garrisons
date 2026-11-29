@@ -19,6 +19,7 @@ using ImprovedGarrisons.Tutorial;
 using ImprovedGarrisons.Upgrade;
 using ImprovedGarrisons.Utils;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.ComponentInterfaces;
 using TaleWorlds.CampaignSystem.GameState;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.Core;
@@ -38,7 +39,7 @@ namespace ImprovedGarrisons
 
 		private static ConfigMenuGauntletScreen _configMenu;
 
-		private readonly string modGameVersion = "v1.4.8.";
+		private readonly string modGameVersion = "v1.5.7.";
 
 		private static Dictionary<string, Action> ActionsToExecuteEveryTick = new Dictionary<string, Action>();
 
@@ -232,18 +233,18 @@ namespace ImprovedGarrisons
 		{
 			if (gameStarter != null)
 			{
-				gameStarter.AddModel(GarrisonCostModel);
+				gameStarter.AddModel<ClanFinanceModel>(GarrisonCostModel);
 				if (ConfigManager.Instance.Config.LoadCustomPartySizeModel)
 				{
-					gameStarter.AddModel(new GarrisonpartySizeLimitModel());
+					gameStarter.AddModel<PartySizeLimitModel>(new GarrisonpartySizeLimitModel());
 				}
 				if (ConfigManager.Instance.Config.LoadCustomPartySpeedModel)
 				{
-					gameStarter.AddModel(new GarrisonSpeedModel());
+					gameStarter.AddModel<PartySpeedModel>(new GarrisonSpeedModel());
 				}
 				if (ConfigManager.Instance.Config.LoadFoodGatheringModule)
 				{
-					gameStarter.AddModel(FoodModel);
+					gameStarter.AddModel<SettlementFoodModel>(FoodModel);
 				}
 			}
 		}

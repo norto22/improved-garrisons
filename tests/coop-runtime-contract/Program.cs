@@ -41,6 +41,8 @@ public static partial class ContractRunner
         try
         {
             GameThread.Instance.MarkGameThread();
+            RunHookResolutionTests();
+            RunModelChainTests();
             RunTemplateEditorReadinessTests();
             RunGarrisonDisplayTests();
             RunTemplateSurplusTests();
@@ -53,6 +55,7 @@ public static partial class ContractRunner
             TestClientFallsBackToLocalExecutionWhenCoopInactive();
             TestServerSubscribesAndRepliesThroughCoopNetwork();
             ResetIntegrationTransport();
+            TestServerScopesStateSyncToEachPlayersClan();
             TestSettingSliderDragCoalescesToOneSend();
             test_apply_setting_slider_updates_return_silent_success();
             test_apply_state_prunes_settlement_no_longer_in_authoritative_sync();
@@ -61,6 +64,8 @@ public static partial class ContractRunner
             TestServerClanRegistryTreatsRegisteredClanAsPlayerOwned();
             TestDocumentsRootFallsBackWhenPlatformHelperLacksDocumentsPath();
             RunSettingsPersistenceTests();
+            RunCompatCoexistenceTests();
+            RunHarmonyTargetResolutionTest();
             Console.WriteLine($"PASS {TestName}");
             return 0;
         }

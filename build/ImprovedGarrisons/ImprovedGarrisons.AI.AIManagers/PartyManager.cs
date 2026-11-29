@@ -10,9 +10,7 @@ using ImprovedGarrisons.Debugging.LogFileSystem;
 using ImprovedGarrisons.ImprovedGarrisonsUI;
 using ImprovedGarrisons.SaveSystem.Configuration;
 using ImprovedGarrisons.Utils;
-using SandBox.GauntletUI.Map;
 using SandBox.View.Map;
-using SandBox.ViewModelCollection.Map.Tracker;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.Extensions;
@@ -21,7 +19,6 @@ using TaleWorlds.CampaignSystem.Map;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Roster;
 using TaleWorlds.CampaignSystem.Settlements;
-using TaleWorlds.CampaignSystem.ViewModelCollection.Map.Tracker;
 using TaleWorlds.Core;
 using TaleWorlds.Library;
 using TaleWorlds.Localization;
@@ -140,73 +137,9 @@ namespace ImprovedGarrisons.AI.AIManagers
 			return false;
 		}
 
-		private bool TryGetMapTrackerCollectionVM(out MapTrackerCollectionVM vm)
+		private static MapTrackerManager GetMapTrackerManager()
 		{
-			vm = null;
-			if (MapScreen.Instance == null)
-			{
-				return false;
-			}
-			GauntletMapTrackersView mapView = MapScreen.Instance.GetMapView<GauntletMapTrackersView>();
-			if (mapView == null)
-			{
-				return false;
-			}
-			FieldInfo field = mapView.GetType().GetField("_dataSource", BindingFlags.Instance | BindingFlags.NonPublic);
-			if (field == null)
-			{
-				return false;
-			}
-			vm = field.GetValue(mapView) as MapTrackerCollectionVM;
-			return vm != null;
-		}
-
-		private bool TryGetMapTrackerProvider(out MapTrackerProvider provider)
-		{
-			provider = null;
-			if (!TryGetMapTrackerCollectionVM(out var vm))
-			{
-				return false;
-			}
-			FieldInfo[] fields = vm.GetType().GetFields(BindingFlags.Instance | BindingFlags.NonPublic);
-			FieldInfo fieldInfo = fields.FirstOrDefault((FieldInfo f) => typeof(MapTrackerProvider).IsAssignableFrom(f.FieldType));
-			if (fieldInfo == null)
-			{
-				return false;
-			}
-			provider = fieldInfo.GetValue(vm) as MapTrackerProvider;
-			return provider != null;
-		}
-
-		private bool TryInvokeProviderMethod(MapTrackerProvider provider, string methodName, MobileParty party)
-		{
-			Type type = provider.GetType();
-			BindingFlags bindingAttr = BindingFlags.Instance | BindingFlags.NonPublic;
-			MethodInfo methodInfo = null;
-			object obj = null;
-			(Type, Func<object>)[] array = new(Type, Func<object>)[3]
-			{
-				(typeof(MobileParty), () => party),
-				(typeof(ITrackableCampaignObject), () => party),
-				(typeof(PartyBase), () => party.Party)
-			};
-			(Type, Func<object>)[] array2 = array;
-			for (int num = 0; num < array2.Length; num++)
-			{
-				(Type, Func<object>) tuple = array2[num];
-				methodInfo = type.GetMethod(methodName, bindingAttr, null, new Type[1] { tuple.Item1 }, null);
-				if (methodInfo != null)
-				{
-					obj = tuple.Item2();
-					break;
-				}
-			}
-			if (methodInfo == null)
-			{
-				return false;
-			}
-			methodInfo.Invoke(provider, new object[1] { obj });
-			return true;
+			return Campaign.Current?.MapTrackerManager;
 		}
 
 		public bool TrackPartyWithBanner(MobileParty party)
@@ -221,11 +154,13 @@ namespace ImprovedGarrisons.AI.AIManagers
 				{
 					return false;
 				}
-				if (!TryGetMapTrackerProvider(out var provider))
+				MapTrackerManager mapTrackerManager = GetMapTrackerManager();
+				if (mapTrackerManager == null)
 				{
 					return false;
 				}
-				return TryInvokeProviderMethod(provider, "AddIfEligible", party);
+				mapTrackerManager.AddMapTracker(party);
+				return true;
 			}
 			catch (Exception ex)
 			{
@@ -238,15 +173,13 @@ namespace ImprovedGarrisons.AI.AIManagers
 		{
 			try
 			{
-				if (party == null || MapScreen.Instance == null)
+				MapTrackerManager mapTrackerManager = GetMapTrackerManager();
+				if (party == null || mapTrackerManager == null)
 				{
 					return false;
 				}
-				if (!TryGetMapTrackerProvider(out var provider))
-				{
-					return false;
-				}
-				return TryInvokeProviderMethod(provider, "RemoveIfExists", party);
+				mapTrackerManager.RemoveMapTracker(party);
+				return true;
 			}
 			catch (Exception ex)
 			{
@@ -259,26 +192,12 @@ namespace ImprovedGarrisons.AI.AIManagers
 		{
 			try
 			{
-				if (party == null || MapScreen.Instance == null)
+				MapTrackerManager mapTrackerManager = GetMapTrackerManager();
+				if (party == null || mapTrackerManager == null)
 				{
 					return false;
 				}
-				if (!TryGetMapTrackerCollectionVM(out var vm))
-				{
-					return false;
-				}
-				MBBindingList<MapTrackerItemVM> trackers = vm.Trackers;
-				if (trackers == null)
-				{
-					return false;
-				}
-				foreach (MapTrackerItemVM item in trackers)
-				{
-					if (item?.TrackedObject == party)
-					{
-						return true;
-					}
-				}
+				return mapTrackerManager.GetAllTrackers().Contains(party);
 			}
 			catch (Exception ex)
 			{
@@ -663,7 +582,7 @@ namespace ImprovedGarrisons.AI.AIManagers
 		{
 			try
 			{
-				float resultNumber = Campaign.Current.Models.PartySizeLimitModel.GetPartyMemberSizeLimit(party).ResultNumber;
+				float resultNumber = Campaign.Current.Models.PartySizeLimitModel.GetPartyMemberSizeLimit(party, party.IsMobile && party.MobileParty.IsCurrentlyAtSea).ResultNumber;
 				return (int)resultNumber;
 			}
 			catch (Exception ex)
