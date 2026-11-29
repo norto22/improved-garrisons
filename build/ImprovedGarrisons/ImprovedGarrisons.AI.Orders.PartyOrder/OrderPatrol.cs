@@ -296,15 +296,13 @@ namespace ImprovedGarrisons.AI.Orders.PartyOrder
 						{
 							FieldBattleEventComponent.CreateFieldBattleEvent(base.PartyToOrder.mobileParty.Party, list.First().Party);
 							list.RemoveAt(0);
+							MapEvent mapEvent = base.PartyToOrder.mobileParty.MapEvent;
 							for (int num = list.Count - 1; num >= 0; num--)
 							{
-								MapEvent mapEvent = base.PartyToOrder.mobileParty.MapEvent;
-								MethodInfo method = mapEvent.GetType().GetMethod("AddInvolvedPartyInternal", BindingFlags.Instance | BindingFlags.NonPublic);
-								method.Invoke(mapEvent, new object[2]
+								if (mapEvent != null && list[num].Party.MapEventSide == null)
 								{
-									list[num].Party,
-									BattleSideEnum.Defender
-								});
+									list[num].Party.MapEventSide = mapEvent.DefenderSide;
+								}
 							}
 						}
 						else

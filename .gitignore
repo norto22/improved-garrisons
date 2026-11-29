@@ -12,6 +12,13 @@ tests/coop-runtime-contract/*
 !tests/coop-runtime-contract/GarrisonDisplayTests.cs
 !tests/coop-runtime-contract/TemplateEditorReadinessTests.cs
 !tests/coop-runtime-contract/SettingsPersistenceTests.cs
+!tests/coop-runtime-contract/HookResolutionTests.cs
+!tests/coop-runtime-contract/ModelChainTests.cs
+!tests/coop-runtime-contract/CompatCoexistenceTests.cs
+!tests/coop-runtime-contract/ServerScopingTests.cs
+!tests/coop-runtime-contract/SettlementSelectorTests.cs
+!tests/coop-runtime-contract/GarrisonCostTests.cs
+!tests/coop-runtime-contract/fixtures/
 !tests/coop-runtime-contract/host/
 tests/coop-runtime-contract/host/*
 !tests/coop-runtime-contract/host/Program.cs
@@ -28,10 +35,3 @@ pterodactyl-egg/
 
 # Pterodactyl panel egg exports land at the repo root, not under pterodactyl-egg/
 /egg-*.json
-
-# Agents
-.claude/
-.codex/
-.agents/
-CLAUDE.md
-AGENTS.md

@@ -6,138 +6,248 @@ using ImprovedGarrisons.ActivityLogging;
 using ImprovedGarrisons.Behaviours;
 using ImprovedGarrisons.Debugging.LogFileSystem;
 using ImprovedGarrisons.SaveSystem.Configuration;
-using ImprovedGarrisons.Utils;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
+using TaleWorlds.CampaignSystem.ComponentInterfaces;
 using TaleWorlds.CampaignSystem.GameComponents;
 using TaleWorlds.CampaignSystem.Party;
 using TaleWorlds.CampaignSystem.Settlements;
+using TaleWorlds.CampaignSystem.Settlements.Workshops;
+using TaleWorlds.Library;
 using TaleWorlds.Localization;
 
 namespace ImprovedGarrisons.Models
 {
-	public class GarrisonCostModel : DefaultClanFinanceModel
+	// Adds Improved Garrisons' own costs to the clan's daily gold change:
+	// - training, scaled by the training multiplier;
+	// - garrison recruitment and recruiter-party recruitment, in full (they have no slider);
+	// - guard-party wages, scaled by the guard wage multiplier (the game itself never pays these parties);
+	// - a discount on the game's garrison wages when the garrison wage multiplier is below 1.
+	// Only a withdrawal (the daily tick) clears the recorded costs or gives hero gold; every other call is a
+	// preview that changes nothing.
+	public class GarrisonCostModel : ClanFinanceModel
 	{
+		private ClanFinanceModel _fallback;
+
+		// Set by the Coop integration: false while Coop has frozen the clan's gold, so IG neither charges nor clears costs.
+		public static Func<Clan, bool> CanChargeClan { get; set; }
+
+		private ClanFinanceModel Inner => BaseModel ?? _fallback ?? (_fallback = new DefaultClanFinanceModel());
+
+		public override int PartyGoldLowerThreshold => Inner.PartyGoldLowerThreshold;
+
+		public override ExplainedNumber CalculateClanIncome(Clan clan, bool includeDescriptions = false, bool applyWithdrawals = false, bool includeDetails = false)
+		{
+			return Inner.CalculateClanIncome(clan, includeDescriptions, applyWithdrawals, includeDetails);
+		}
+
+		public override ExplainedNumber CalculateTownIncomeFromTariffs(Clan clan, Town town, bool applyWithdrawals = false)
+		{
+			return Inner.CalculateTownIncomeFromTariffs(clan, town, applyWithdrawals);
+		}
+
+		public override int CalculateTownIncomeFromProjects(Town town)
+		{
+			return Inner.CalculateTownIncomeFromProjects(town);
+		}
+
+		public override int CalculateNotableDailyGoldChange(Hero hero, bool applyWithdrawals)
+		{
+			return Inner.CalculateNotableDailyGoldChange(hero, applyWithdrawals);
+		}
+
+		public override int CalculateVillageIncome(Clan clan, Village village, bool applyWithdrawals = false)
+		{
+			return Inner.CalculateVillageIncome(clan, village, applyWithdrawals);
+		}
+
+		public override int CalculateOwnerIncomeFromCaravan(MobileParty caravan)
+		{
+			return Inner.CalculateOwnerIncomeFromCaravan(caravan);
+		}
+
+		public override int CalculateOwnerIncomeFromWorkshop(Workshop workshop)
+		{
+			return Inner.CalculateOwnerIncomeFromWorkshop(workshop);
+		}
+
+		public override float RevenueSmoothenFraction()
+		{
+			return Inner.RevenueSmoothenFraction();
+		}
+
+		// The clan screen's expense total: IG's lines are shown here too, but only ever as a preview.
 		public override ExplainedNumber CalculateClanExpenses(Clan clan, bool includeDescriptions = false, bool applyWithdrawals = false, bool includeDetails = false)
 		{
-			ExplainedNumber explainedNumber = base.CalculateClanExpenses(clan, includeDescriptions: true, applyWithdrawals, includeDetails: true);
-			return base.CalculateClanExpenses(clan, includeDescriptions, applyWithdrawals, includeDetails);
+			ExplainedNumber result = Inner.CalculateClanExpenses(clan, includeDescriptions, applyWithdrawals, includeDetails);
+			AddImprovedGarrisonCosts(clan, ref result, applyWithdrawals: false);
+			return result;
 		}
 
 		public override ExplainedNumber CalculateClanGoldChange(Clan clan, bool includeDescriptions = false, bool applyWithdrawals = false, bool includeDetails = false)
 		{
-			ExplainedNumber currentValue = base.CalculateClanGoldChange(clan, includeDescriptions, applyWithdrawals, includeDetails);
-			return CalculateImprovedGarrisonCosts(clan, includeDescriptions, applyWithdrawals, currentValue);
+			ExplainedNumber result = Inner.CalculateClanGoldChange(clan, includeDescriptions, applyWithdrawals, includeDetails);
+			AddImprovedGarrisonCosts(clan, ref result, applyWithdrawals);
+			return result;
 		}
 
-		private ExplainedNumber CalculateImprovedGarrisonCosts(Clan clan, bool includeDescriptions, bool applyWithdrawals, ExplainedNumber currentValue)
+		private void AddImprovedGarrisonCosts(Clan clan, ref ExplainedNumber result, bool applyWithdrawals)
 		{
-			ExplainedNumber result = currentValue;
+			if (clan == null)
+			{
+				return;
+			}
 			try
 			{
-				if (clan == Hero.MainHero.Clan)
+				if (CanChargeClan != null && !CanChargeClan(clan))
 				{
+					return;
 				}
-				List<MobileParty> allClanParties = GarrisonPartyBehavior.GetAllClanParties(clan);
-				bool flag = allClanParties != null;
-				double num = ConfigManager.Instance.Config.GarrisonTrainingMultiplier;
-				if (num <= 1.0 && num > 0.0 && flag)
+				AddActivityCosts(clan, ref result, applyWithdrawals);
+				List<MobileParty> clanParties = GarrisonPartyBehavior.GetAllClanParties(clan);
+				if (clanParties != null)
 				{
-					foreach (Town fief in clan.Fiefs)
-					{
-						ActivityLog activityLog = Main.ActivityLogManager.GetActivityLog(fief);
-						if (activityLog == null || (!fief.IsCastle && !fief.IsTown))
-						{
-							continue;
-						}
-						TextObject description = new TextObject("{=misc_costmodel_trainingcosts}Improved garrison training of" + ModuleStrings._space + fief.Name);
-						if (activityLog.UnitUpgradeCosts > 0f)
-						{
-							result.Add(0f - activityLog.UnitUpgradeCosts, description);
-							if (applyWithdrawals)
-							{
-								activityLog.ResetUpgradeCosts();
-							}
-						}
-						TextObject description2 = new TextObject("{=misc_costmodel_recruitmentcosts}Improved garrison recruitment of" + ModuleStrings._space + fief.Name);
-						if (activityLog.RecruitmentCosts > 0f)
-						{
-							result.Add(0f - activityLog.RecruitmentCosts, description2);
-							if (applyWithdrawals)
-							{
-								activityLog.ResetRecruitmentCosts();
-							}
-						}
-						foreach (KeyValuePair<string, float> item in activityLog.RecruiterCosts.ToList())
-						{
-							TextObject description3 = new TextObject(item.Key + ModuleStrings._space + new TextObject("{=misc_costs}costs").ToString());
-							float value = item.Value;
-							result.Add(0f - value, description3);
-							if (applyWithdrawals)
-							{
-								activityLog.RecruiterCosts.Remove(item.Key);
-							}
-						}
-					}
-				}
-				double num2 = ConfigManager.Instance.Config.GarrisonGuardsWageMultiplier;
-				if (num2 <= 1.0 && num2 > 0.0 && flag)
-				{
-					foreach (MobileParty item2 in allClanParties)
-					{
-						if (item2 != null && item2.Party != null && item2.Party.IsMobile && Main.PartyManagement.mobileGarrisonManagement.IsMobileGarrisonParty(item2) && TryGetTotalWage(item2, out var totalWage))
-						{
-							Settlement mobileGarrisonHome = Main.PartyManagement.mobileGarrisonManagement.GetMobileGarrisonHome(item2);
-							if (mobileGarrisonHome != null)
-							{
-								TextObject description4 = new TextObject(mobileGarrisonHome.Name?.ToString() + ModuleStrings._space + new TextObject("{=misc_guardwages}Guard wages").ToString());
-								result.Add((float)(num2 * (double)(0f - (float)totalWage)), description4);
-							}
-						}
-					}
-				}
-				float garrisonWageMultiplier = ConfigManager.Instance.Config.GarrisonWageMultiplier;
-				if (!(garrisonWageMultiplier >= 1f) && flag)
-				{
-					foreach (MobileParty item3 in allClanParties)
-					{
-						if (item3 == null || !item3.IsActive || !item3.IsGarrison || !TryGetTotalWage(item3, out var totalWage2))
-						{
-							continue;
-						}
-						int num3 = ((item3.LeaderHero != null && item3.LeaderHero != clan.Leader && !item3.IsCaravan && item3.LeaderHero.Gold <= 10000) ? ((item3.LeaderHero.Gold < 5000) ? ((int)((float)(5000 - item3.LeaderHero.Gold) / 10f)) : 0) : 0);
-						float num4 = (float)clan.Gold + result.ResultNumber;
-						if (num4 > (float)(totalWage2 + num3))
-						{
-							int num5 = totalWage2;
-							if (num3 > 0)
-							{
-								GiveGoldAction.ApplyBetweenCharacters(null, item3.LeaderHero, num3, disableNotification: true);
-							}
-						}
-						else
-						{
-							int num5 = (int)(((int)num4 > 0) ? num4 : 0f);
-							if (num5 > totalWage2)
-							{
-								num5 = totalWage2;
-							}
-						}
-						TextObject textObject = new TextObject("{=rhKxsdtz} {PARTY_NAME} finance help");
-						textObject.SetTextVariable("PARTY_NAME", item3.Name);
-						double num6 = -1f * (garrisonWageMultiplier - 1f);
-						result.Add((float)(num6 * (double)(float)totalWage2), textObject);
-					}
+					AddGuardWages(clanParties, ref result);
+					AddGarrisonWageDiscount(clan, clanParties, ref result, applyWithdrawals);
 				}
 			}
 			catch (Exception ex)
 			{
 				LogFileManager.WriteErrorLogEntry(MethodBase.GetCurrentMethod().Name, ex);
 			}
-			return result;
 		}
 
-		private bool TryGetTotalWage(MobileParty party, out int totalWage)
+		private static void AddActivityCosts(Clan clan, ref ExplainedNumber result, bool applyWithdrawals)
+		{
+			Dictionary<string, ActivityLog> logs = Main.ActivityLogManager?.ActivityLogs;
+			if (logs == null || clan.Fiefs == null)
+			{
+				return;
+			}
+			float trainingMultiplier = Multiplier(ConfigManager.Instance.Config.GarrisonTrainingMultiplier);
+			foreach (Town fief in clan.Fiefs)
+			{
+				if (fief == null || (!fief.IsCastle && !fief.IsTown) || !logs.TryGetValue(fief.Name.ToString(), out ActivityLog activityLog) || activityLog == null)
+				{
+					continue;
+				}
+				float training = activityLog.UnitUpgradeCosts * trainingMultiplier;
+				if (training > 0f)
+				{
+					result.Add(0f - training, SettlementLine("{=ig_finance_training}Improved Garrisons: training at {SETTLEMENT}", fief));
+				}
+				if (applyWithdrawals && activityLog.UnitUpgradeCosts != 0f)
+				{
+					activityLog.ResetUpgradeCosts();
+				}
+				if (activityLog.RecruitmentCosts > 0f)
+				{
+					result.Add(0f - activityLog.RecruitmentCosts, SettlementLine("{=ig_finance_recruitment}Improved Garrisons: recruitment for {SETTLEMENT}", fief));
+					if (applyWithdrawals)
+					{
+						activityLog.ResetRecruitmentCosts();
+					}
+				}
+				foreach (KeyValuePair<string, float> recruiter in activityLog.RecruiterCosts.ToList())
+				{
+					if (recruiter.Value > 0f)
+					{
+						TextObject line = new TextObject("{=ig_finance_recruiter}Improved Garrisons: {PARTY} recruiting");
+						line.SetTextVariable("PARTY", recruiter.Key);
+						result.Add(0f - recruiter.Value, line);
+					}
+					if (applyWithdrawals)
+					{
+						activityLog.ResetRecruiterCosts(recruiter.Key);
+					}
+				}
+			}
+		}
+
+		private static void AddGuardWages(List<MobileParty> clanParties, ref ExplainedNumber result)
+		{
+			float guardMultiplier = Multiplier(ConfigManager.Instance.Config.GarrisonGuardsWageMultiplier);
+			if (guardMultiplier <= 0f)
+			{
+				return;
+			}
+			foreach (MobileParty party in clanParties)
+			{
+				if (party == null || !party.IsActive || !Main.PartyManagement.mobileGarrisonManagement.IsMobileGarrisonParty(party) || !TryGetTotalWage(party, out int totalWage) || totalWage <= 0)
+				{
+					continue;
+				}
+				Settlement home = Main.PartyManagement.mobileGarrisonManagement.GetMobileGarrisonHome(party);
+				if (home != null)
+				{
+					result.Add(0f - guardMultiplier * (float)totalWage, SettlementLine("{=ig_finance_guard_wages}Improved Garrisons: guard wages ({SETTLEMENT})", home));
+				}
+			}
+		}
+
+		private static void AddGarrisonWageDiscount(Clan clan, List<MobileParty> clanParties, ref ExplainedNumber result, bool applyWithdrawals)
+		{
+			float wageMultiplier = Multiplier(ConfigManager.Instance.Config.GarrisonWageMultiplier);
+			if (wageMultiplier >= 1f)
+			{
+				return;
+			}
+			foreach (MobileParty garrison in clanParties)
+			{
+				if (garrison == null || !garrison.IsActive || !garrison.IsGarrison || !TryGetTotalWage(garrison, out int totalWage) || totalWage <= 0)
+				{
+					continue;
+				}
+				Settlement settlement = garrison.CurrentSettlement ?? garrison.HomeSettlement;
+				TextObject line = settlement != null
+					? SettlementLine("{=ig_finance_wage_discount}Improved Garrisons: garrison wage discount ({SETTLEMENT})", settlement)
+					: SettlementLine("{=ig_finance_wage_discount}Improved Garrisons: garrison wage discount ({SETTLEMENT})", garrison.Name);
+				result.Add((1f - wageMultiplier) * (float)totalWage, line);
+				if (applyWithdrawals)
+				{
+					TopUpGarrisonLeader(clan, garrison, totalWage, result.ResultNumber);
+				}
+			}
+		}
+
+		// A garrison led by a hero other than the clan leader keeps a small purse topped up while the clan can afford its wages.
+		private static void TopUpGarrisonLeader(Clan clan, MobileParty garrison, int totalWage, float goldChangeSoFar)
+		{
+			Hero leader = garrison.LeaderHero;
+			if (leader == null || leader == clan.Leader || garrison.IsCaravan || leader.Gold >= 5000)
+			{
+				return;
+			}
+			int topUp = (int)((float)(5000 - leader.Gold) / 10f);
+			if (topUp > 0 && (float)clan.Gold + goldChangeSoFar > (float)(totalWage + topUp))
+			{
+				GiveGoldAction.ApplyBetweenCharacters(null, leader, topUp, disableNotification: true);
+			}
+		}
+
+		private static float Multiplier(float value)
+		{
+			return MathF.Clamp(value, 0f, 1f);
+		}
+
+		private static TextObject SettlementLine(string text, Settlement settlement)
+		{
+			return SettlementLine(text, settlement.Name);
+		}
+
+		private static TextObject SettlementLine(string text, Town town)
+		{
+			return SettlementLine(text, town.Name);
+		}
+
+		private static TextObject SettlementLine(string text, TextObject name)
+		{
+			TextObject line = new TextObject(text);
+			line.SetTextVariable("SETTLEMENT", name);
+			return line;
+		}
+
+		private static bool TryGetTotalWage(MobileParty party, out int totalWage)
 		{
 			totalWage = 0;
 			try

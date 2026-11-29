@@ -106,6 +106,14 @@ namespace ImprovedGarrisons.ImprovedGarrisonsUI
 			}
 		}
 
+		public void RefreshSettlementList()
+		{
+			if (improvedGarrisonsUI != null)
+			{
+				improvedGarrisonsUI.RefreshSettlementList();
+			}
+		}
+
 		public void MarkTrainingTroopsDirty()
 		{
 			if (improvedGarrisonsUI != null)

@@ -9,6 +9,7 @@ using GameInterface.Services.Players;
 using GameInterface.Services.Players.Data;
 using HarmonyLib;
 using ImprovedGarrisons;
+using ImprovedGarrisons.CoopIntegration.Core;
 using ImprovedGarrisons.CoopIntegration.Protocol;
 using ImprovedGarrisons.SaveSystem.SaveData;
 using ImprovedGarrisons.SaveSystem.SaveData.DataTypes;
@@ -39,6 +40,7 @@ public static partial class ContractRunner
                 "Reopening a town with an empty saved template retained its previous targets.");
             Console.WriteLine("PASS persisted empty template replaces previous targets");
             TestSettingsMalformedSnapshotsAreAtomic(apply, fixture);
+            TestV117FilesLoadUnchanged(store, apply);
             TestSettingsRestartAndWriteRetry(store, fixture);
             TestSettingsOwnershipRefresh(fixture);
             Main.GarrisonBehavior.SettlementSettingsData["NPC"] = new NPCGarrisonSettings();
@@ -77,6 +79,87 @@ public static partial class ContractRunner
             }
         }
         Console.WriteLine("PASS malformed and truncated snapshots leave live settings intact");
+    }
+
+    private static readonly string[] V117ManifestEntries =
+    {
+        "guard:CoopMobileParty_guard_1:surplus-settings-town:patrol",
+        "guard:CoopMobileParty_guard_2:surplus-settings-town:fortify:empty-template-castle",
+        "recruiter:CoopMobileParty_recruiter_1:surplus-settings-town:trading:empty-template-castle"
+    };
+
+    // The fixtures were written by the v1.1.7 build itself (BuildSettingsText and PartyManifestCodec.Serialize).
+    private static void TestV117FilesLoadUnchanged(Type store, MethodInfo apply)
+    {
+        string fixtures = RepositoryPath("tests", "coop-runtime-contract", "fixtures");
+        string settingsText = File.ReadAllText(Path.Combine(fixtures, "v1.1.7-settlement-settings.txt"));
+        string manifestText = File.ReadAllText(Path.Combine(fixtures, "v1.1.7-party-manifest.txt"));
+        Dictionary<string, GarrisonSettings> before = new(Main.GarrisonBehavior.SettlementSettingsData);
+        try
+        {
+            CheckV117Files(store, apply, settingsText, manifestText);
+        }
+        finally
+        {
+            Main.GarrisonBehavior.SettlementSettingsData.Clear();
+            foreach (KeyValuePair<string, GarrisonSettings> entry in before)
+            {
+                Main.GarrisonBehavior.SettlementSettingsData[entry.Key] = entry.Value;
+            }
+        }
+    }
+
+    private static void CheckV117Files(Type store, MethodInfo apply, string settingsText, string manifestText)
+    {
+        Main.GarrisonBehavior.SettlementSettingsData.Clear();
+        apply.Invoke(null, new object[] { settingsText, false });
+        Dictionary<string, GarrisonSettings> loaded = Main.GarrisonBehavior.SettlementSettingsData;
+        Assert(loaded.Count == 2 && loaded.ContainsKey("Surplus Settings Town") && loaded.ContainsKey("Empty Template Castle"),
+            "v1.2.0 did not load both v1.1.7 settlements.");
+        GarrisonSettings surplus = loaded["Surplus Settings Town"];
+        Dictionary<string, int> targets = surplus.Template.GetTroopList();
+        Assert(targets.Count == 3 && targets["imperial_legionary"] == 20 && targets["imperial_archer"] == 15 && targets["imperial_recruit"] == 0,
+            "v1.1.7 template targets did not load unchanged.");
+        Assert(surplus.GuardsAutoSpawnFromExcess && surplus.GuardsAutoSpawnSize == 37 && surplus.GuardsAutoSpawnThreshold == 120
+            && surplus.AutoRemoveNonTemplateTroops && surplus.RecruiterCultureToRecruit == "empire" && surplus.WageLimit == 4200,
+            "v1.1.7 surplus-guard and recruiter settings did not load unchanged.");
+        Assert(loaded["Empty Template Castle"].Template.GetTroopList().Count == 0 && loaded["Empty Template Castle"].VanillaRecruitment,
+            "A v1.1.7 empty template did not load as empty.");
+        string rewritten = (string)store.GetMethod("BuildSettingsText")!.Invoke(null, new object?[] { null })!;
+        Assert(rewritten == settingsText, "v1.2.0 writes the v1.1.7 settings back differently.");
+
+        IReadOnlyList<PartyManifestEntry> entries = PartyManifestCodec.Parse(manifestText);
+        Assert(entries.Select(entry => entry.Kind + ":" + entry.PartyId + ":" + entry.HomeSettlementId + ":" + entry.Detail).SequenceEqual(V117ManifestEntries),
+            "v1.1.7 guard and recruiter party records did not load unchanged.");
+        Assert(PartyManifestCodec.Serialize(entries) == manifestText, "v1.2.0 writes the v1.1.7 party manifest back differently.");
+
+        // An unreadable manifest on disk is reported and left exactly as it was.
+        Type manifestStore = typeof(ConfigRequest).Assembly.GetType("ImprovedGarrisons.CoopIntegration.Persistence.PartyManifestStore", true)!;
+        string storePath = (string)manifestStore.GetField("StorePath", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
+        string? previous = File.Exists(storePath) ? File.ReadAllText(storePath) : null;
+        string truncated = manifestText.Substring(0, manifestText.IndexOf('|', StringComparison.Ordinal) + 5);
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(storePath)!);
+            File.WriteAllText(storePath, truncated);
+            manifestStore.GetMethod("RestoreServerManifest", BindingFlags.Static | BindingFlags.NonPublic)!.Invoke(null, null);
+            Assert(File.ReadAllText(storePath) == truncated, "An unreadable party manifest was overwritten.");
+            Assert((string)manifestStore.GetProperty("SerializedManifest")!.GetValue(null)! != truncated,
+                "An unreadable party manifest was adopted.");
+        }
+        finally
+        {
+            if (previous == null)
+            {
+                File.Delete(storePath);
+            }
+            else
+            {
+                File.WriteAllText(storePath, previous);
+            }
+        }
+
+        Console.WriteLine("PASS v1.1.7 settings and party manifest load unchanged; an unreadable manifest is reported and left in place");
     }
 
     private static void TestSettingsRestartAndWriteRetry(Type store, SettingsTownFixture fixture)

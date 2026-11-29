@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using ImprovedGarrisons.Debugging.LogFileSystem;
 using ImprovedGarrisons.ImprovedGarrisonsUI;
+using ImprovedGarrisons.SaveSystem;
 using ImprovedGarrisons.Utils;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.GameMenus;
@@ -21,45 +22,45 @@ namespace ImprovedGarrisons.Menu
 		{
 		}
 
+		private void OpenFromSettlementMenu(bool playerOwnsSettlement)
+		{
+			SelectTownForMenu(garrisonBehavior, Settlement.CurrentSettlement, playerOwnsSettlement);
+			if (UIManager.Instance.TryInitializeImprovedGarrisonsUI() || UIManager.Instance.improvedGarrisonsUI != null)
+			{
+				UIManager.Instance.improvedGarrisonsUI.UpdateSettlementSelector();
+				UIManager.Instance.CurrentUiState = UIManager.UiState.Expanded;
+			}
+		}
+
+		// Opening the screen from a town you own edits that town; from someone else's town it keeps the town
+		// you last edited, which the dropdown then reopens on.
+		public static void SelectTownForMenu(GarrisonBehavior behavior, Settlement current, bool playerOwnsSettlement)
+		{
+			if (playerOwnsSettlement && behavior != null && current?.Town != null)
+			{
+				behavior.CurrentTownForSettings = current.Town;
+			}
+		}
+
 		public override void AddGameMenus(CampaignGameStarter gameStarter)
 		{
 			try
 			{
 				gameStarter.AddGameMenuOption("town_keep", "town_garrison_options", new TextObject("{=menu_start}Improved Garrison").ToString(), Garrison_menu_on_playerowner_condition, delegate
 				{
-					garrisonBehavior.CurrentTownForSettings = Settlement.CurrentSettlement.Town;
-					if (UIManager.Instance.TryInitializeImprovedGarrisonsUI() || UIManager.Instance.improvedGarrisonsUI != null)
-					{
-						UIManager.Instance.improvedGarrisonsUI.UpdateSettlementSelector();
-						UIManager.Instance.CurrentUiState = UIManager.UiState.Expanded;
-					}
+					OpenFromSettlementMenu(playerOwnsSettlement: true);
 				}, isLeave: false, 1);
 				gameStarter.AddGameMenuOption("castle", "town_garrison_options", new TextObject("{=menu_start}Improved Garrison").ToString(), Garrison_menu_on_playerowner_condition, delegate
 				{
-					garrisonBehavior.CurrentTownForSettings = Settlement.CurrentSettlement.Town;
-					if (UIManager.Instance.TryInitializeImprovedGarrisonsUI() || UIManager.Instance.improvedGarrisonsUI != null)
-					{
-						UIManager.Instance.improvedGarrisonsUI.UpdateSettlementSelector();
-						UIManager.Instance.CurrentUiState = UIManager.UiState.Expanded;
-					}
+					OpenFromSettlementMenu(playerOwnsSettlement: true);
 				}, isLeave: false, 1);
 				gameStarter.AddGameMenuOption("town_keep", "town_garrison_options", new TextObject("{=menu_manage}Manage your Improved Garrisons").ToString(), Garrison_menu_on_playerNotowner_condition, delegate
 				{
-					garrisonBehavior.CurrentTownForSettings = Settlement.CurrentSettlement.Town;
-					if (UIManager.Instance.TryInitializeImprovedGarrisonsUI() || UIManager.Instance.improvedGarrisonsUI != null)
-					{
-						UIManager.Instance.improvedGarrisonsUI.UpdateSettlementSelector();
-						UIManager.Instance.CurrentUiState = UIManager.UiState.Expanded;
-					}
+					OpenFromSettlementMenu(playerOwnsSettlement: false);
 				}, isLeave: false, 1);
 				gameStarter.AddGameMenuOption("castle", "town_garrison_options", new TextObject("{=menu_manage}Manage your Improved Garrisons").ToString(), Garrison_menu_on_playerNotowner_condition, delegate
 				{
-					garrisonBehavior.CurrentTownForSettings = Settlement.CurrentSettlement.Town;
-					if (UIManager.Instance.TryInitializeImprovedGarrisonsUI() || UIManager.Instance.improvedGarrisonsUI != null)
-					{
-						UIManager.Instance.improvedGarrisonsUI.UpdateSettlementSelector();
-						UIManager.Instance.CurrentUiState = UIManager.UiState.Expanded;
-					}
+					OpenFromSettlementMenu(playerOwnsSettlement: false);
 				}, isLeave: false, 1);
 				gameStarter.AddGameMenu("garrison_options", "Menu no longer supported", null, GameMenu.MenuOverlayType.SettlementWithCharacters);
 			}

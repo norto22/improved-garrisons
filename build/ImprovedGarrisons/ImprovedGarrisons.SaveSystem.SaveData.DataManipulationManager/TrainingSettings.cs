@@ -307,7 +307,7 @@ namespace ImprovedGarrisons.SaveSystem.SaveData.DataManipulationManager
 				MobileParty mobileParty2 = new MobileParty();
 				mobileParty2.Party.SetCustomName(new TextObject("{=settings_trainingsettings_troopstoselect}Troops to select"));
 				mobileParty2.StringId = "improvedgarrisons_template_party";
-				Campaign.Current.Models.PartySizeLimitModel.GetPartyMemberSizeLimit(mobileParty2.Party);
+				Campaign.Current.Models.PartySizeLimitModel.GetPartyMemberSizeLimit(mobileParty2.Party, isCurrentlyAtSea: false);
 				foreach (CharacterObject item7 in CharacterObject.All)
 				{
 					if (townSettings.Template.Contains(item7))
@@ -406,7 +406,7 @@ namespace ImprovedGarrisons.SaveSystem.SaveData.DataManipulationManager
 				MobileParty mobileParty2 = new MobileParty();
 				mobileParty2.Party.SetCustomName(new TextObject("{=settings_trainingsettings_troopstoselect}Troops to select"));
 				mobileParty2.StringId = "improvedgarrisons_template_party";
-				Campaign.Current.Models.PartySizeLimitModel.GetPartyMemberSizeLimit(mobileParty2.Party);
+				Campaign.Current.Models.PartySizeLimitModel.GetPartyMemberSizeLimit(mobileParty2.Party, isCurrentlyAtSea: false);
 				foreach (InquiryElement item in list)
 				{
 					List<InquiryElement> list2 = (List<InquiryElement>)item.Identifier;

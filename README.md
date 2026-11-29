@@ -4,7 +4,8 @@ A Mount & Blade II: Bannerlord module that automates garrison management —
 recruiting, training, and moving garrison parties between your settlements —
 with optional multiplayer support via [BannerlordCoop](https://steamcommunity.com/sharedfiles/filedetails/?id=3770450698).
 
-Targets game version v1.4.8.
+Targets game version v1.5.7 and BannerlordCoop v0.1.8. Runs with the War Sails
+expansion on or off; it does not manage ships, fleets or ports.
 
 ## Download
 
@@ -26,9 +27,10 @@ Install a working BannerlordCoop dedicated server first, then follow
 [`ImprovedGarrisons/SERVER-INSTALL.txt`](ImprovedGarrisons/SERVER-INSTALL.txt)
 in the downloaded module — it covers the extra manifest patch a Coop
 dedicated server needs to actually activate this module, verification steps,
-and what to redo after a Coop update. The guide covers Coop v0.1.5's paired
-server/client builds, persistent save directory, shared gameplay configuration,
-and preserving IG settings during updates.
+and what to redo after a Coop update. The guide covers Coop v0.1.8's paired
+server/client builds, the bundled Improved Garrisons Coop Compat module,
+persistent save directory, shared gameplay configuration, and preserving IG
+settings during updates.
 
 ## Garrison templates and surplus guards
 
@@ -72,5 +74,20 @@ orders and other independently enabled management features continue to apply.
 ## This repository
 
 This repo is the module's source/build tree, not something you need to
-install the mod. See [`AGENTS.md`](AGENTS.md) for the decompile/build
-workflow if you're modifying the mod itself.
+install the mod.
+
+To build it yourself:
+
+1. Put the game's reference assemblies in `VanillaSourceFiles/Win64_Shipping_Client/`
+   and the Native, SandBox, SandBoxCore and BannerlordCoop module folders in
+   `VanillaModuleFiles/` (neither folder is tracked; the project files name
+   each assembly they need).
+2. Build with the .NET 8 SDK:
+   `dotnet build build/ImprovedGarrisons.sln -c Release -warnaserror`.
+   The DLLs land in `ImprovedGarrisons/bin/Win64_Shipping_Client/`.
+3. Package a release with `bash scripts/package-release.sh dist <version>`,
+   which checks the file allowlist and that client and server DLLs match.
+
+The Coop contract tests in `tests/coop-runtime-contract/` load the built DLLs
+against the real game and Coop assemblies (the script needs zsh):
+`zsh tests/coop-runtime-contract/test_shipped_integration_binds_to_real_coop_network_contract.sh`.

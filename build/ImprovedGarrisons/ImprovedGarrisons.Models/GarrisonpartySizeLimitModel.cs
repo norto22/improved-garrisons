@@ -1,19 +1,71 @@
 using System;
+using System.Collections.Generic;
 using System.Reflection;
 using ImprovedGarrisons.Debugging.LogFileSystem;
 using ImprovedGarrisons.SaveSystem.Configuration;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.ComponentInterfaces;
 using TaleWorlds.CampaignSystem.GameComponents;
+using TaleWorlds.CampaignSystem.Naval;
 using TaleWorlds.CampaignSystem.Party;
+using TaleWorlds.CampaignSystem.Roster;
+using TaleWorlds.CampaignSystem.Settlements;
+using TaleWorlds.Core;
 using TaleWorlds.Localization;
 
 namespace ImprovedGarrisons.Models
 {
-	public class GarrisonpartySizeLimitModel : DefaultPartySizeLimitModel
+	public class GarrisonpartySizeLimitModel : PartySizeLimitModel
 	{
-		public override ExplainedNumber GetPartyMemberSizeLimit(PartyBase party, bool includeDescriptions = false)
+		private PartySizeLimitModel _fallback;
+
+		private PartySizeLimitModel Inner => BaseModel ?? _fallback ?? (_fallback = new DefaultPartySizeLimitModel());
+
+		public override int MinimumNumberOfVillagersAtVillagerParty => Inner.MinimumNumberOfVillagersAtVillagerParty;
+
+		public override ExplainedNumber GetPartyPrisonerSizeLimit(PartyBase party, bool includeDescriptions = false)
 		{
-			ExplainedNumber result = base.GetPartyMemberSizeLimit(party, includeDescriptions);
+			return Inner.GetPartyPrisonerSizeLimit(party, includeDescriptions);
+		}
+
+		public override ExplainedNumber CalculateGarrisonPartySizeLimit(Settlement settlement, bool includeDescriptions = false)
+		{
+			return Inner.CalculateGarrisonPartySizeLimit(settlement, includeDescriptions);
+		}
+
+		public override int GetClanTierPartySizeEffectForHero(Hero hero)
+		{
+			return Inner.GetClanTierPartySizeEffectForHero(hero);
+		}
+
+		public override int GetNextClanTierPartySizeEffectChangeForHero(Hero hero)
+		{
+			return Inner.GetNextClanTierPartySizeEffectChangeForHero(hero);
+		}
+
+		public override int GetAssumedPartySizeForLordParty(Hero leaderHero, IFaction partyMapFaction, Clan actualClan)
+		{
+			return Inner.GetAssumedPartySizeForLordParty(leaderHero, partyMapFaction, actualClan);
+		}
+
+		public override int GetIdealVillagerPartySize(Village village)
+		{
+			return Inner.GetIdealVillagerPartySize(village);
+		}
+
+		public override TroopRoster FindAppropriateInitialRosterForMobileParty(MobileParty party, PartyTemplateObject partyTemplate)
+		{
+			return Inner.FindAppropriateInitialRosterForMobileParty(party, partyTemplate);
+		}
+
+		public override List<Ship> FindAppropriateInitialShipsForMobileParty(MobileParty party, PartyTemplateObject partyTemplate)
+		{
+			return Inner.FindAppropriateInitialShipsForMobileParty(party, partyTemplate);
+		}
+
+		public override ExplainedNumber GetPartyMemberSizeLimit(PartyBase party, bool isCurrentlyAtSea, bool includeDescriptions = false)
+		{
+			ExplainedNumber result = Inner.GetPartyMemberSizeLimit(party, isCurrentlyAtSea, includeDescriptions);
 			try
 			{
 				bool flag = Main.PartyManagement.mobileGarrisonManagement.IsMobileGarrisonParty(party.MobileParty);

@@ -8,5 +8,5 @@ project="$repo_root/tests/coop-runtime-contract/ImprovedGarrisons.CoopRuntimeCon
 host_project="$repo_root/tests/coop-runtime-contract/host/ImprovedGarrisons.CoopRuntimeContract.Host.csproj"
 worker="$repo_root/tests/coop-runtime-contract/bin/Release/net8.0/ImprovedGarrisons.CoopRuntimeContract.dll"
 
-rtk /home/vscode/.dotnet/dotnet build "$project" --configuration Release --verbosity quiet --no-incremental -p:ModuleRoot="$module_dir"
-rtk /home/vscode/.dotnet/dotnet run --project "$host_project" --configuration Release -- "$worker" "$repo_root"
+/home/vscode/.dotnet/dotnet build "$project" --configuration Release --verbosity quiet --no-incremental -p:ModuleRoot="$module_dir"
+/home/vscode/.dotnet/dotnet run --project "$host_project" --configuration Release -- "$worker" "$repo_root"
