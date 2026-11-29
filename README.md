@@ -89,5 +89,5 @@ To build it yourself:
    which checks the file allowlist and that client and server DLLs match.
 
 The Coop contract tests in `tests/coop-runtime-contract/` load the built DLLs
-against the real game and Coop assemblies:
-`bash tests/coop-runtime-contract/test_shipped_integration_binds_to_real_coop_network_contract.sh`.
+against the real game and Coop assemblies (the script needs zsh):
+`zsh tests/coop-runtime-contract/test_shipped_integration_binds_to_real_coop_network_contract.sh`.

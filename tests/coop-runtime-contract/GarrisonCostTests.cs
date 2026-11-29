@@ -69,6 +69,9 @@ public static partial class ContractRunner
 
             TestDailyChargeAtEachMultiplier(model, clan, guard);
             TestPreviewChangesNothing(model, clan, leader);
+            TestDailyChargeMatchesItsPreview(model, clan);
+            TestExpensePreviewNeverWithdraws(model, clan, leader);
+            TestEachFiefPaysFromItsOwnLogOnly(model, clan, fixture.Town);
         }
         finally
         {
@@ -141,6 +144,93 @@ public static partial class ContractRunner
         Assert(expenseLines.Contains(wanted[0]) && expenseLines.Contains(wanted[1]),
             "The clan screen's expense preview does not list IG's costs.");
         Console.WriteLine("PASS GarrisonCost: preview twice keeps gold and pending costs, equal totals, plain 'Improved Garrisons: ...' lines and no 'finance help'");
+    }
+
+    // What the finance tooltip shows for the day is what the day takes: a charge that scaled training or the wage
+    // discount differently from its preview would fail here.
+    private static void TestDailyChargeMatchesItsPreview(GarrisonCostModel model, Clan clan)
+    {
+        foreach (float multiplier in new[] { 1f, 0.5f, 0f })
+        {
+            IgConfig = new Config { GarrisonTrainingMultiplier = multiplier, GarrisonGuardsWageMultiplier = multiplier, GarrisonWageMultiplier = 0.5f };
+            SeedCosts();
+            ExplainedNumber preview = model.CalculateClanGoldChange(clan, includeDescriptions: true, applyWithdrawals: false);
+            ExplainedNumber charge = model.CalculateClanGoldChange(clan, includeDescriptions: true, applyWithdrawals: true);
+            Assert(Math.Abs(preview.ResultNumber - charge.ResultNumber) < 0.01f,
+                "At multiplier " + Text(multiplier) + " the preview showed " + Text(preview.ResultNumber) + " but the day charged " + Text(charge.ResultNumber) + ".");
+            float expected = EarlierGoldChange - TrainingCost * multiplier - RecruitmentCost - RecruiterCost - GuardWage * multiplier + 0.5f * GarrisonWage;
+            Assert(Math.Abs(charge.ResultNumber - expected) < 0.01f,
+                "At multiplier " + Text(multiplier) + " with a half garrison wage the day came to " + Text(charge.ResultNumber) + " instead of " + Text(expected) + ".");
+            List<string> previewLines = preview.GetLines().Select(line => line.name).OrderBy(name => name).ToList();
+            List<string> chargeLines = charge.GetLines().Select(line => line.name).OrderBy(name => name).ToList();
+            Assert(previewLines.SequenceEqual(chargeLines),
+                "At multiplier " + Text(multiplier) + " the charge's lines differ from the preview's: " + string.Join(" | ", chargeLines) + " vs " + string.Join(" | ", previewLines));
+        }
+        Console.WriteLine("PASS GarrisonCost: the daily charge equals its preview, line for line, at training and guard multipliers 1/0.5/0 with a half garrison wage");
+    }
+
+    // The clan screen's expense total is a preview even when a caller asks it to withdraw: it never takes gold,
+    // so clearing pending costs there would lose them unpaid.
+    private static void TestExpensePreviewNeverWithdraws(GarrisonCostModel model, Clan clan, Hero leader)
+    {
+        IgConfig = new Config { GarrisonTrainingMultiplier = 1f, GarrisonGuardsWageMultiplier = 1f, GarrisonWageMultiplier = 0.5f };
+        ActivityLog log = SeedCosts();
+        int leaderGold = leader.Gold;
+        model.CalculateClanExpenses(clan, includeDescriptions: true, applyWithdrawals: true);
+        Assert(log.UnitUpgradeCosts == TrainingCost && log.RecruitmentCosts == RecruitmentCost
+            && log.RecruiterCosts.TryGetValue(RecruiterName, out float recruiter) && recruiter == RecruiterCost,
+            "The clan screen's expense total cleared pending costs that were never charged.");
+        Assert(leader.Gold == leaderGold, "The clan screen's expense total changed hero gold.");
+        float charged = EarlierGoldChange - model.CalculateClanGoldChange(clan, applyWithdrawals: true).ResultNumber;
+        float expected = TrainingCost + RecruitmentCost + RecruiterCost + GuardWage - 0.5f * GarrisonWage;
+        Assert(Math.Abs(charged - expected) < 0.01f,
+            "After the clan screen was opened the day charged " + Text(charged) + " instead of " + Text(expected) + ".");
+        Console.WriteLine("PASS GarrisonCost: the clan screen's expense total never clears pending costs, even when asked to withdraw");
+    }
+
+    // A clan pays for the towns it owns, each from that town's own log; another clan's town log is never charged
+    // to it or cleared by its day (two player clans share one server's logs).
+    private static void TestEachFiefPaysFromItsOwnLogOnly(GarrisonCostModel model, Clan clan, TaleWorlds.CampaignSystem.Settlements.Town veron)
+    {
+        (TaleWorlds.CampaignSystem.Settlements.Settlement keep, Clan _) = ScopingTown("Alpha Keep", clan.StringId, "cost-alpha-keep");
+        object? previousFiefs = typeof(Clan).GetField("_fiefsCache", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(clan);
+        try
+        {
+            SettingsSetField(clan, "_fiefsCache", new MBList<TaleWorlds.CampaignSystem.Settlements.Town> { veron, keep.Town });
+            IgConfig = new Config { GarrisonTrainingMultiplier = 1f, GarrisonGuardsWageMultiplier = 0f, GarrisonWageMultiplier = 1f };
+            ActivityLog veronLog = SeedCosts();
+            ActivityLog keepLog = new();
+            keepLog.AddUpgradeCosts(70f);
+            keepLog.AddRecruitmentCosts(30f);
+            ActivityLog foreignLog = new();
+            foreignLog.AddUpgradeCosts(5000f);
+            foreignLog.AddRecruitmentCosts(5000f);
+            foreignLog.AddRecruiterCosts("Foreign Keep recruiters", 5000f);
+            Main.ActivityLogManager.ActivityLogs["Alpha Keep"] = keepLog;
+            Main.ActivityLogManager.ActivityLogs["Foreign Keep"] = foreignLog;
+
+            ExplainedNumber day = model.CalculateClanGoldChange(clan, includeDescriptions: true, applyWithdrawals: true);
+            float charged = EarlierGoldChange - day.ResultNumber;
+            float expected = TrainingCost + RecruitmentCost + RecruiterCost + 70f + 30f;
+            Assert(Math.Abs(charged - expected) < 0.01f,
+                "A clan with two castles was charged " + Text(charged) + " instead of " + Text(expected) + " (each castle's own costs, nothing from another clan's town).");
+            List<string> lines = day.GetLines().Select(line => line.name).ToList();
+            Assert(lines.Contains("Improved Garrisons: training at Alpha Keep") && lines.Contains("Improved Garrisons: recruitment for Alpha Keep")
+                && lines.Contains("Improved Garrisons: training at Veron Castle"),
+                "Each castle's costs are not listed under its own name: " + string.Join(" | ", lines));
+            Assert(!lines.Any(line => line.Contains("Foreign Keep", StringComparison.Ordinal)), "Another clan's town was listed on this clan's finances.");
+            Assert(veronLog.UnitUpgradeCosts == 0f && keepLog.UnitUpgradeCosts == 0f && keepLog.RecruitmentCosts == 0f,
+                "A charged castle's costs were not cleared.");
+            Assert(foreignLog.UnitUpgradeCosts == 5000f && foreignLog.RecruitmentCosts == 5000f && foreignLog.RecruiterCosts.Count == 1,
+                "Another clan's pending costs were cleared by this clan's day.");
+            Console.WriteLine("PASS GarrisonCost: each owned castle pays from its own log under its own name; another clan's town is neither charged nor cleared");
+        }
+        finally
+        {
+            SettingsSetField(clan, "_fiefsCache", previousFiefs!);
+            Main.ActivityLogManager.ActivityLogs.Remove("Alpha Keep");
+            Main.ActivityLogManager.ActivityLogs.Remove("Foreign Keep");
+        }
     }
 
     private static ActivityLog SeedCosts()
