@@ -17,6 +17,7 @@ tests/coop-runtime-contract/*
 !tests/coop-runtime-contract/CompatCoexistenceTests.cs
 !tests/coop-runtime-contract/ServerScopingTests.cs
 !tests/coop-runtime-contract/SettlementSelectorTests.cs
+!tests/coop-runtime-contract/GarrisonCostTests.cs
 !tests/coop-runtime-contract/fixtures/
 !tests/coop-runtime-contract/host/
 tests/coop-runtime-contract/host/*

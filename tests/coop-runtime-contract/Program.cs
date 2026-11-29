@@ -44,6 +44,7 @@ public static partial class ContractRunner
             RunHookResolutionTests();
             RunModelChainTests();
             RunSettlementSelectorTests();
+            RunGarrisonCostTests();
             RunTemplateEditorReadinessTests();
             RunGarrisonDisplayTests();
             RunTemplateSurplusTests();

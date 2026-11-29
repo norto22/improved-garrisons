@@ -98,9 +98,9 @@ public static partial class ContractRunner
     private sealed class EarlierFinanceModel : ClanFinanceModel
     {
         public override int PartyGoldLowerThreshold => 4321;
-        public override ExplainedNumber CalculateClanGoldChange(Clan clan, bool includeDescriptions = false, bool applyWithdrawals = false, bool includeDetails = false) => new(1000f);
-        public override ExplainedNumber CalculateClanIncome(Clan clan, bool includeDescriptions = false, bool applyWithdrawals = false, bool includeDetails = false) => new(900f);
-        public override ExplainedNumber CalculateClanExpenses(Clan clan, bool includeDescriptions = false, bool applyWithdrawals = false, bool includeDetails = false) => new(-100f);
+        public override ExplainedNumber CalculateClanGoldChange(Clan clan, bool includeDescriptions = false, bool applyWithdrawals = false, bool includeDetails = false) => new(1000f, includeDescriptions);
+        public override ExplainedNumber CalculateClanIncome(Clan clan, bool includeDescriptions = false, bool applyWithdrawals = false, bool includeDetails = false) => new(900f, includeDescriptions);
+        public override ExplainedNumber CalculateClanExpenses(Clan clan, bool includeDescriptions = false, bool applyWithdrawals = false, bool includeDetails = false) => new(-100f, includeDescriptions);
         public override ExplainedNumber CalculateTownIncomeFromTariffs(Clan clan, Town town, bool applyWithdrawals = false) => new(0f);
         public override int CalculateTownIncomeFromProjects(Town town) => 17;
         public override int CalculateNotableDailyGoldChange(Hero hero, bool applyWithdrawals) => 0;
