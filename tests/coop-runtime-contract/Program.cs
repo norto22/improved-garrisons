@@ -43,6 +43,7 @@ public static partial class ContractRunner
             GameThread.Instance.MarkGameThread();
             RunHookResolutionTests();
             RunModelChainTests();
+            RunSettlementSelectorTests();
             RunTemplateEditorReadinessTests();
             RunGarrisonDisplayTests();
             RunTemplateSurplusTests();

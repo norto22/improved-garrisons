@@ -34,6 +34,8 @@ namespace ImprovedGarrisons.ImprovedGarrisonsUI
 
         private SelectorVM<SelectorItemVM> _playerSettlementsSelector;
 
+        private List<Settlement> _selectorSettlements = new List<Settlement>();
+
         public OverviewUIVM OverviewDatasource { get; set; } = new OverviewUIVM();
 
         public GuardsUIVM GuardsDatasource { get; set; } = new GuardsUIVM();
@@ -103,19 +105,7 @@ namespace ImprovedGarrisons.ImprovedGarrisonsUI
             {
                 if (_playerSettlementsSelector == null)
                 {
-                    List<Settlement> allPlayerSettlements = Main.GarrisonBehavior.GetAllPlayerSettlements();
-                    Settlement currentSettlement = Settlement.CurrentSettlement;
-                    _playerSettlementsSelector = new SelectorVM<SelectorItemVM>(0, OnSelectorChange);
-                    bool flag = Clan.PlayerClan != null && Main.GarrisonBehavior.CurrentTownForSettings != null && Clan.PlayerClan == Main.GarrisonBehavior.CurrentTownForSettings.OwnerClan;
-                    foreach (Settlement item2 in allPlayerSettlements)
-                    {
-                        SelectorItemVM item = new SelectorItemVM(item2.Name.ToString());
-                        _playerSettlementsSelector.AddItem(item);
-                    }
-                }
-                if (_playerSettlementsSelector.SelectedIndex < 0 && _playerSettlementsSelector.ItemList.Count > 0)
-                {
-                    _playerSettlementsSelector.SelectedIndex = 0;
+                    RebuildSettlementSelector(Settlement.CurrentSettlement, Clan.PlayerClan, refreshContents: true);
                 }
                 return _playerSettlementsSelector;
             }
@@ -123,7 +113,47 @@ namespace ImprovedGarrisons.ImprovedGarrisonsUI
 
         public ImprovedGarrisonsUIVM()
         {
+            RebuildSettlementSelector(Settlement.CurrentSettlement, Clan.PlayerClan, refreshContents: false);
             UpdateUiContents();
+        }
+
+        // Builds the dropdown already on its starting town and makes that town the one whose settings are edited,
+        // so the selected entry and the settings shown never belong to different towns.
+        private void RebuildSettlementSelector(Settlement current, Clan playerClan, bool refreshContents)
+        {
+            List<Settlement> settlements = Main.GarrisonBehavior.GetAllPlayerSettlements();
+            Town previousTown = Main.GarrisonBehavior.CurrentTownForSettings;
+            int start = SettlementSelectorRules.ChooseStartIndex(settlements, current, previousTown?.Settlement, playerClan);
+            SelectorVM<SelectorItemVM> selector = new SelectorVM<SelectorItemVM>(0, null);
+            foreach (Settlement settlement in settlements)
+            {
+                selector.AddItem(new SelectorItemVM(settlement.Name.ToString()));
+            }
+            _selectorSettlements = settlements;
+            if (start >= 0)
+            {
+                selector.SelectedIndex = start;
+                ApplySelection(start);
+            }
+            selector.SetOnChangeAction(OnSelectorChange);
+            _playerSettlementsSelector = selector;
+            if (refreshContents && previousTown != Main.GarrisonBehavior.CurrentTownForSettings)
+            {
+                UpdateUiContents();
+            }
+        }
+
+        private void ApplySelection(int index)
+        {
+            if (index < 0 || index >= _selectorSettlements.Count)
+            {
+                return;
+            }
+            Town town = _selectorSettlements[index].Town;
+            if (town != null && town != Main.GarrisonBehavior.CurrentTownForSettings)
+            {
+                Main.GarrisonBehavior.CurrentTownForSettings = town;
+            }
         }
 
         public void UpdateUiContents()
@@ -149,42 +179,23 @@ namespace ImprovedGarrisons.ImprovedGarrisonsUI
 
         public void UpdateSettlementSelector()
         {
-            _playerSettlementsSelector = null;
+            RebuildSettlementSelector(Settlement.CurrentSettlement, Clan.PlayerClan, refreshContents: true);
             OnPropertyChanged("PlayerSettlementsSelector");
         }
 
+        // The start rule already prefers the owned town the player is in.
         public void ChangeSelectorSelectionToCurrentSettlement()
         {
             UpdateSettlementSelector();
-            if (Settlement.CurrentSettlement == null || _playerSettlementsSelector == null)
-            {
-                return;
-            }
-            Settlement currentSettlement = Settlement.CurrentSettlement;
-            MBBindingList<SelectorItemVM> itemList = _playerSettlementsSelector.ItemList;
-            for (int i = 0; i < _playerSettlementsSelector.ItemList.Count; i++)
-            {
-                if (itemList[i].StringItem.Equals(currentSettlement.Name.ToString()))
-                {
-                    _playerSettlementsSelector.SelectedIndex = i;
-                }
-            }
         }
 
         public void ChangeSelectorSelection(Settlement settlement)
         {
             UpdateSettlementSelector();
-            if (settlement == null || _playerSettlementsSelector == null)
+            int index = SettlementSelectorRules.IndexOf(_selectorSettlements, settlement);
+            if (index >= 0)
             {
-                return;
-            }
-            MBBindingList<SelectorItemVM> itemList = _playerSettlementsSelector.ItemList;
-            for (int i = 0; i < _playerSettlementsSelector.ItemList.Count; i++)
-            {
-                if (itemList[i].StringItem.Equals(settlement.Name.ToString()))
-                {
-                    _playerSettlementsSelector.SelectedIndex = i;
-                }
+                _playerSettlementsSelector.SelectedIndex = index;
             }
         }
 
@@ -192,20 +203,12 @@ namespace ImprovedGarrisons.ImprovedGarrisonsUI
         {
             try
             {
-                if (selector == null)
+                if (selector == null || selector.SelectedIndex < 0)
                 {
                     return;
                 }
-                SelectorItemVM currentItem = selector.GetCurrentItem();
-                if (currentItem != null)
-                {
-                    Settlement settlementFromName = Main.GarrisonBehavior.GetSettlementFromName(currentItem.StringItem);
-                    if (settlementFromName != null)
-                    {
-                        Main.GarrisonBehavior.CurrentTownForSettings = settlementFromName.Town;
-                    }
-                    UpdateUiContents();
-                }
+                ApplySelection(selector.SelectedIndex);
+                UpdateUiContents();
             }
             catch (Exception ex)
             {
@@ -215,12 +218,12 @@ namespace ImprovedGarrisons.ImprovedGarrisonsUI
 
         private Settlement GetCurrentlySelectedSettlement()
         {
-            SelectorItemVM currentItem = PlayerSettlementsSelector.GetCurrentItem();
-            if (currentItem == null)
+            int index = PlayerSettlementsSelector.SelectedIndex;
+            if (index < 0 || index >= _selectorSettlements.Count)
             {
                 return null;
             }
-            return Main.GarrisonBehavior.GetSettlementFromName(currentItem.StringItem);
+            return _selectorSettlements[index];
         }
 
         public void OnTutorialButtonClick()
