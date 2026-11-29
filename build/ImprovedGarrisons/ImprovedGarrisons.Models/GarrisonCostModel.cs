@@ -29,6 +29,9 @@ namespace ImprovedGarrisons.Models
 	{
 		private ClanFinanceModel _fallback;
 
+		// Set by the Coop integration: false while Coop has frozen the clan's gold, so IG neither charges nor clears costs.
+		public static Func<Clan, bool> CanChargeClan { get; set; }
+
 		private ClanFinanceModel Inner => BaseModel ?? _fallback ?? (_fallback = new DefaultClanFinanceModel());
 
 		public override int PartyGoldLowerThreshold => Inner.PartyGoldLowerThreshold;
@@ -96,6 +99,10 @@ namespace ImprovedGarrisons.Models
 			}
 			try
 			{
+				if (CanChargeClan != null && !CanChargeClan(clan))
+				{
+					return;
+				}
 				AddActivityCosts(clan, ref result, applyWithdrawals);
 				List<MobileParty> clanParties = GarrisonPartyBehavior.GetAllClanParties(clan);
 				if (clanParties != null)

@@ -183,6 +183,14 @@ namespace ImprovedGarrisons.ImprovedGarrisonsUI
             OnPropertyChanged("PlayerSettlementsSelector");
         }
 
+        // The list of settlements changed without the player moving (a Coop settings sync, a town lost or won):
+        // keep the town being edited while it is still listed, otherwise move to the first one.
+        public void RefreshSettlementList()
+        {
+            RebuildSettlementSelector(null, Clan.PlayerClan, refreshContents: true);
+            OnPropertyChanged("PlayerSettlementsSelector");
+        }
+
         // The start rule already prefers the owned town the player is in.
         public void ChangeSelectorSelectionToCurrentSettlement()
         {

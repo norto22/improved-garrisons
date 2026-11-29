@@ -163,6 +163,11 @@ namespace ImprovedGarrisons.ImprovedGarrisonsUI
             _datasource?.UpdateSettlementSelector();
         }
 
+        public void RefreshSettlementList()
+        {
+            _datasource?.RefreshSettlementList();
+        }
+
         public void MarkTrainingTroopsDirty()
         {
             if (_datasource != null)

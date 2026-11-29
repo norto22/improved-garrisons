@@ -1,7 +1,11 @@
 using System.Globalization;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Autofac;
+using GameInterface;
+using GameInterface.Services.Clans;
 using ImprovedGarrisons.ActivityLogging;
+using ImprovedGarrisons.CoopIntegration.Protocol;
 using ImprovedGarrisons.AI.AIManagers;
 using ImprovedGarrisons.Models;
 using ImprovedGarrisons.SaveSystem.Configuration;
@@ -72,6 +76,7 @@ public static partial class ContractRunner
             TestDailyChargeMatchesItsPreview(model, clan);
             TestExpensePreviewNeverWithdraws(model, clan, leader);
             TestEachFiefPaysFromItsOwnLogOnly(model, clan, fixture.Town);
+            TestCoopFrozenGoldChargesNothing(model, clan, leader);
         }
         finally
         {
@@ -230,6 +235,59 @@ public static partial class ContractRunner
             SettingsSetField(clan, "_fiefsCache", previousFiefs!);
             Main.ActivityLogManager.ActivityLogs.Remove("Alpha Keep");
             Main.ActivityLogManager.ActivityLogs.Remove("Foreign Keep");
+        }
+    }
+
+    // Coop freezes a clan's gold (for example a disconnected player) through IClanFinance.CanChangeGold.
+    // While frozen, IG must neither charge nor clear its costs; once allowed again, the full backlog is charged.
+    private static void TestCoopFrozenGoldChargesNothing(GarrisonCostModel model, Clan clan, Hero leader)
+    {
+        IgConfig = new Config { GarrisonTrainingMultiplier = 1f, GarrisonGuardsWageMultiplier = 1f, GarrisonWageMultiplier = 1f };
+        SettingsSetField(leader, "_clan", clan);
+        Type gate = typeof(ConfigRequest).Assembly.GetType("ImprovedGarrisons.CoopIntegration.Runtime.CoopGoldGate", true)!;
+        IClanFinance finance = DispatchProxy.Create<IClanFinance, FrozenGoldProxy>();
+        FrozenGoldProxy frozen = (FrozenGoldProxy)(object)finance;
+        ContainerBuilder builder = new();
+        builder.RegisterInstance(finance).As<IClanFinance>();
+        using IContainer container = builder.Build();
+        try
+        {
+            ContainerProvider.SetContainer(container);
+            gate.GetMethod("Install", BindingFlags.Public | BindingFlags.Static)!.Invoke(null, null);
+            ActivityLog log = SeedCosts();
+
+            frozen.CanChange = false;
+            float frozenDay = model.CalculateClanGoldChange(clan, includeDescriptions: true, applyWithdrawals: true).ResultNumber;
+            Assert(frozenDay == EarlierGoldChange, "While Coop froze the clan's gold, IG still charged " + Text(EarlierGoldChange - frozenDay) + ".");
+            Assert(log.UnitUpgradeCosts == TrainingCost && log.RecruitmentCosts == RecruitmentCost && log.RecruiterCosts.ContainsKey(RecruiterName),
+                "While Coop froze the clan's gold, IG cleared costs it never charged.");
+
+            frozen.CanChange = true;
+            float thawedDay = EarlierGoldChange - model.CalculateClanGoldChange(clan, includeDescriptions: true, applyWithdrawals: true).ResultNumber;
+            float expected = TrainingCost + RecruitmentCost + RecruiterCost + GuardWage;
+            Assert(Math.Abs(thawedDay - expected) < 0.01f, "Once Coop allowed gold changes again the day charged " + Text(thawedDay) + " instead of " + Text(expected) + ".");
+            Console.WriteLine("PASS GarrisonCost: while Coop freezes a clan's gold nothing is charged or cleared; the backlog is charged once it thaws");
+        }
+        finally
+        {
+            GarrisonCostModel.CanChargeClan = null;
+            ContainerProvider.Clear();
+        }
+    }
+
+    public class FrozenGoldProxy : DispatchProxy
+    {
+        public bool CanChange { get; set; } = true;
+
+        protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
+        {
+            if (targetMethod?.Name == "CanChangeGold")
+            {
+                return CanChange;
+            }
+
+            Type returnType = targetMethod?.ReturnType ?? typeof(void);
+            return returnType == typeof(void) || !returnType.IsValueType ? null : Activator.CreateInstance(returnType);
         }
     }
 

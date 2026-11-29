@@ -44,6 +44,7 @@ namespace ImprovedGarrisons.CoopIntegration.Runtime
             if (!_patchesApplied)
             {
                 ClientServerPatches.Apply();
+                CoopGoldGate.Install();
                 _patchesApplied = true;
             }
 

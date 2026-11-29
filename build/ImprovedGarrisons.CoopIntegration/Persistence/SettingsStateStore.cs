@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Text;
 using System.Xml.Serialization;
@@ -226,6 +227,14 @@ namespace ImprovedGarrisons.CoopIntegration.Persistence
             }
         }
 
+        private static HashSet<string> ListedSettlements()
+        {
+            Dictionary<string, GarrisonSettings>? settings = global::ImprovedGarrisons.Main.GarrisonBehavior?.SettlementSettingsData;
+            return settings == null
+                ? new HashSet<string>(StringComparer.Ordinal)
+                : new HashSet<string>(settings.Where(entry => entry.Value != null && !(entry.Value is NPCGarrisonSettings)).Select(entry => entry.Key), StringComparer.Ordinal);
+        }
+
         public static void ApplyState(string settingsText, string activityText, long revision)
         {
             if (IntegrationRuntime.IsServer || revision < _remoteRevision)
@@ -239,6 +248,7 @@ namespace ImprovedGarrisons.CoopIntegration.Persistence
                 // (see BuildSettingsText's clanIdFilter), so anything it no longer names -- most commonly a
                 // stale foreign-clan entry from before this fix, or before this peer's clan was registered --
                 // must be dropped here rather than accumulating forever.
+                HashSet<string> listedBefore = ListedSettlements();
                 ApplySettingsText(settingsText ?? string.Empty, pruneAbsentKeys: true);
                 ApplyActivityText(activityText ?? string.Empty);
                 _remoteRevision = revision;
@@ -250,6 +260,12 @@ namespace ImprovedGarrisons.CoopIntegration.Persistence
                 // full refresh replaces bound slider widgets and can disconnect the widget that owns a live drag.
                 // ApplySettingsText can rewrite a settlement's training template (ApplyTemplate), which the
                 // Training tab only picks up when its own dirty flag is set, so mark it explicitly here.
+                // The client skips its own ownership handlers, so a town gained or lost reaches the dropdown only here.
+                if (!listedBefore.SetEquals(ListedSettlements()))
+                {
+                    global::ImprovedGarrisons.ImprovedGarrisonsUI.UIManager.Instance.RefreshSettlementList();
+                }
+
                 global::ImprovedGarrisons.ImprovedGarrisonsUI.UIManager.Instance.MarkTrainingTroopsDirty();
                 global::ImprovedGarrisons.ImprovedGarrisonsUI.UIManager.Instance.RefreshCurrentUiTab();
             }

@@ -1,6 +1,10 @@
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using Common;
+using HarmonyLib;
+using ImprovedGarrisons.CoopIntegration.Protocol;
 using ImprovedGarrisons.ImprovedGarrisonsUI;
+using ImprovedGarrisons.Menu;
 using ImprovedGarrisons.SaveSystem.SaveData.DataTypes;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Settlements;
@@ -94,13 +98,69 @@ public static partial class ContractRunner
             Assert(Main.GarrisonBehavior.CurrentTownForSettings == gamma.Town, "Choosing the third entry did not edit Gamma Town.");
             Open(null, "Gamma Town", "on the map after choosing Gamma Town");
 
-            Main.GarrisonBehavior.SettlementSettingsData.Remove("Gamma Town");
-            Open(null, "Alpha Town", "after Gamma Town was lost");
+            // The real menu entry from a foreign town keeps the last edited town; from an owned town it edits that town.
+            MainMenu.SelectTownForMenu(Main.GarrisonBehavior, foreign, playerOwnsSettlement: false);
+            Assert(Main.GarrisonBehavior.CurrentTownForSettings == gamma.Town, "Opening IG from a foreign town's menu discarded the last edited town.");
+            Open(foreign, "Gamma Town", "from a foreign town's menu after editing Gamma Town");
+            MainMenu.SelectTownForMenu(Main.GarrisonBehavior, beta, playerOwnsSettlement: true);
+            Open(beta, "Beta Castle", "from Beta Castle's own menu");
+            MainMenu.SelectTownForMenu(Main.GarrisonBehavior, gamma, playerOwnsSettlement: true);
+
+            TestSettingsSyncRefreshesTheSettlementList(gamma);
+            // What RefreshSettlementList rebuilds with: no current town, so the edited town is kept while listed.
+            Open(null, "Alpha Town", "after the sync removed Gamma Town");
         }
         finally
         {
             campaignProperty.SetValue(null, previousCampaign);
         }
+    }
+
+    // A Coop client skips its own ownership handlers, so the authoritative settings sync must refresh the dropdown
+    // when it adds or removes a town, and leave it alone when the list is unchanged.
+    private static void TestSettingsSyncRefreshesTheSettlementList(Settlement gamma)
+    {
+        Type store = typeof(ConfigRequest).Assembly.GetType("ImprovedGarrisons.CoopIntegration.Persistence.SettingsStateStore", true)!;
+        FieldInfo remoteRevision = store.GetField("_remoteRevision", BindingFlags.NonPublic | BindingFlags.Static)!;
+        PropertyInfo revision = store.GetProperty("Revision", BindingFlags.Public | BindingFlags.Static)!;
+        object? previousRemote = remoteRevision.GetValue(null);
+        object? previousRevision = revision.GetValue(null);
+        bool previousServer = ModInformation.IsServer;
+        Harmony harmony = new("improvedgarrisons.tests.selector.sync");
+        harmony.Patch(typeof(UIManager).GetMethod(nameof(UIManager.RefreshSettlementList))!,
+            prefix: new HarmonyMethod(typeof(ContractRunner).GetMethod(nameof(CountSettlementListRefresh), BindingFlags.Static | BindingFlags.NonPublic)!));
+        try
+        {
+            ModInformation.IsServer = false;
+            SettlementListRefreshes = 0;
+            Dictionary<string, GarrisonSettings> data = Main.GarrisonBehavior.SettlementSettingsData;
+            GarrisonSettings removed = data[gamma.Name.ToString()];
+            data.Remove(gamma.Name.ToString());
+            string withoutGamma = (string)store.GetMethod("BuildSettingsText")!.Invoke(null, new object?[] { null })!;
+            data[gamma.Name.ToString()] = removed;
+            MethodInfo applyState = store.GetMethod("ApplyState", BindingFlags.Public | BindingFlags.Static)!;
+
+            applyState.Invoke(null, new object[] { withoutGamma, string.Empty, 1_000_000L });
+            Assert(!data.ContainsKey(gamma.Name.ToString()) && SettlementListRefreshes == 1,
+                "A settings sync that removed Gamma Town did not refresh the settlement dropdown.");
+            applyState.Invoke(null, new object[] { withoutGamma, string.Empty, 1_000_001L });
+            Assert(SettlementListRefreshes == 1, "A settings sync with an unchanged town list rebuilt the dropdown.");
+        }
+        finally
+        {
+            harmony.UnpatchAll(harmony.Id);
+            remoteRevision.SetValue(null, previousRemote);
+            revision.SetValue(null, previousRevision);
+            ModInformation.IsServer = previousServer;
+        }
+    }
+
+    private static int SettlementListRefreshes;
+
+    private static bool CountSettlementListRefresh()
+    {
+        SettlementListRefreshes++;
+        return false;
     }
 
     private static Clan ScopingClan(string id)

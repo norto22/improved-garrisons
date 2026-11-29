@@ -87,7 +87,7 @@ namespace ImprovedGarrisons.SaveSystem
 					SettlementSettingsData.Remove(settlement.Town.Name.ToString());
 					if (UIManager.Instance.improvedGarrisonsUI != null)
 					{
-						UIManager.Instance.improvedGarrisonsUI.UpdateSettlementSelector();
+						UIManager.Instance.improvedGarrisonsUI.RefreshSettlementList();
 					}
 				}
 				else if (settlement != null && (settlement.IsTown || settlement.IsCastle) && !SettlementSettingsData.ContainsKey(settlement.Town.Name.ToString()) && settlement.Owner == Hero.MainHero)
@@ -95,7 +95,7 @@ namespace ImprovedGarrisons.SaveSystem
 					GetTownSettings(settlement.Town);
 					if (UIManager.Instance.improvedGarrisonsUI != null)
 					{
-						UIManager.Instance.improvedGarrisonsUI.UpdateSettlementSelector();
+						UIManager.Instance.improvedGarrisonsUI.RefreshSettlementList();
 					}
 				}
 			}
